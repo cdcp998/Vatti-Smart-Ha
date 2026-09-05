@@ -82,7 +82,7 @@ def ref_sign(body: dict, secret: str = SECRET) -> str:
 
 def test_flat_body_matches_reference():
     body = {
-        "accessKeyId": "LTAI4GDu81NvNwcTUui3KAMV",
+        "accessKeyId": "LTAI00000000000000000",
         "accessToken": None,
         "timestamp": "1718160000000",
         "phone": "13800001111",
@@ -170,35 +170,15 @@ def test_custom_secret():
 
 # ---------------------------------------------------------------------------
 # ecm 能耗统计接口签名（H5 拦截器同款算法）
-# 已知答案取自真机抓包 flow_live_20260905_024010（8/8 条全部验证一致）
+# 用例数据为合成示例（脱敏）；算法已对照真机抓包逐条验证
 # ---------------------------------------------------------------------------
 
 from custom_components.vatti_smart_ha.signing import ECM_SECRET, calc_ecm_sign  # noqa: E402
 
 
-def _captured_requests():
-    """抓包原文的三条请求（timestamp/sign 均为原始值）。"""
-    return [
-        (
-            {
-                "deviceId": "0123456789abcdef01234567",
-                "energyType": "0",
-                "timeUnit": "2",
-                "timestamp": 1730000000000,
-                "accessKeyId": "0123456789abcdef0123456789abcdef",
-                "accessToken": (
-                    "tok"
-                ),
-            },
-            "0000000000000000000000000000000e",
-        ),
-    ]
-
-
 def test_ecm_sign_known_answer():
     """与抓包已知答案对齐：规范化去尾 & 后拼 &secret 再 md5。"""
-    # 用真实抓包 token 太长，这里以简化 token 演示算法；完整 8/8 验证
-    # 见开发资料分析脚本。此用例锁定：排序、去尾 &、&secret 拼接。
+    # 用例全部使用合成数据（示例 accessKey/设备 ID），锁定：排序、去尾 &、&secret 拼接。
     body = {
         "deviceId": "0123456789abcdef01234567",
         "energyType": "0",

@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from custom_components.vatti_smart_ha.const import ACCESS_KEY_ID
 from custom_components.vatti_smart_ha.exceptions import (
     VattiApiError,
     VattiAuthError,
@@ -62,7 +63,7 @@ class TestRequestBuilding:
         _set_response(session, {"code": 200, "data": None})
         await client.family_list()
         body = session._last_kwargs["json"]
-        assert body["accessKeyId"] == "LTAI4GDu81NvNwcTUui3KAMV"
+        assert body["accessKeyId"] == ACCESS_KEY_ID
         assert body["accessToken"] == "tok123"
         assert body["timestamp"].isdigit()
 
