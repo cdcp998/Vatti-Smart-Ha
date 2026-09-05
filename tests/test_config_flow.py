@@ -222,6 +222,20 @@ class TestLegacyPhoneDedupe:
         assert _has_entry_with_phone(hass, "13800000000") is False
 
 
+class TestCandidateHosts:
+    """滑块页候选主机：不得包含回环地址。"""
+
+    def test_no_loopback_in_candidates(self):
+        """127.0.0.1 只有浏览器跑在 HA 本机时才可达，不应作为候选展示。"""
+        import custom_components.vatti_smart_ha.captcha as captcha
+
+        hass = MagicMock()
+        hosts = captcha._candidate_hosts(hass)
+        assert "127.0.0.1" not in hosts
+        assert "localhost" not in hosts
+        assert "homeassistant.local" in hosts
+
+
 class TestFamilyMapping:
     """家庭映射纯函数与协调器选家庭行为。"""
 

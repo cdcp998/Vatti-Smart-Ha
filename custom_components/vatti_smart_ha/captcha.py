@@ -58,7 +58,12 @@ def parse_ticket_text(text: str) -> CaptchaTicket:
 
 
 def _candidate_hosts(hass: HomeAssistant) -> list[str]:
-    """给出滑块页面的候选访问地址主机名（按优先级）。"""
+    """给出滑块页面的候选访问地址主机名（按优先级）。
+
+    不再提供 127.0.0.1 候选：回环地址只有在"浏览器恰好运行在 HA
+    所在机器上"时才可达，对手机/局域网其他设备的用户是死链接，
+    除此之外仅兜底 homeassistant.local（HAOS 的 mDNS 名称）。
+    """
     hosts: list[str] = []
     try:
         from homeassistant.helpers.network import get_url
@@ -69,9 +74,8 @@ def _candidate_hosts(hass: HomeAssistant) -> list[str]:
             hosts.append(str(host))
     except Exception:  # noqa: BLE001 - 未配置内外网地址时走兜底
         pass
-    for host in ("127.0.0.1", "homeassistant.local"):
-        if host not in hosts:
-            hosts.append(host)
+    if "homeassistant.local" not in hosts:
+        hosts.append("homeassistant.local")
     return hosts
 
 
