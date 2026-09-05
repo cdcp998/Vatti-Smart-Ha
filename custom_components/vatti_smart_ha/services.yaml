@@ -1,0 +1,27 @@
+refresh:
+  name: 立即刷新
+  description: 立即触发一次设备数据刷新
+  fields:
+    device_id:
+      name: 设备 ID
+      description: 华帝云端设备 ID
+      required: true
+      example: "0123456789abcdef01234567"
+      selector:
+        text:
+
+reload:
+  name: 重载
+  description: 重载全部配置条目并重新拉取设备数据（更新集成文件后使用，无需登出重登）
+
+execute_scene:
+  name: 执行一键场景
+  description: 调用华帝云一键场景执行接口（该端点未实测）
+  fields:
+    scene_id:
+      name: 一键场景 ID
+      description: 云端一键场景 ID
+      required: true
+      example: "204"
+      selector:
+        text:

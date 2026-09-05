@@ -1,0 +1,100 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "添加华帝智慧家",
+        "description": "输入华帝智慧家 App 注册的手机号。验证码将发送到该号码。",
+        "data": {
+          "phone": "手机号"
+        }
+      },
+      "captcha": {
+        "title": "滑块验证",
+        "description": "**<a href=\"{url_plain}\" target=\"_blank\">点击打开滑块验证页面</a>**\n\n备用地址（与主地址等效，点击后在新标签页打开）：\n\n{urls}\n\n在浏览器完成滑块后票据自动回传，回到本页直接点击提交即可；回传失败时点页面上的“重试回传”，仍失败则复制票据 JSON 到下面输入框。票据是一次性的，发送失败请重新滑块。",
+        "data": {
+          "ticket_json": "滑块票据（JSON，自动回传成功后可留空）"
+        }
+      },
+      "sms": {
+        "title": "短信验证码",
+        "description": "验证码已发送到 {phone}，请输入短信中的验证码。",
+        "data": {
+          "verification_code": "验证码"
+        }
+      },
+      "reauth_confirm": {
+        "title": "重新认证",
+        "description": "账号 {phone} 的登录状态已失效（可能被其他设备顶号）。需要重新完成滑块验证和短信验证码登录。原设备实体会保留。"
+      },
+      "family": {
+        "title": "选择家庭",
+        "description": "该账号下有多个家庭，请选择要接入的家庭。",
+        "data": {
+          "family_id": "家庭"
+        }
+      }
+    },
+    "error": {
+      "invalid_phone": "手机号格式不正确",
+      "invalid_ticket": "滑块票据无法识别或缺少字段",
+      "sms_send_failed": "短信发送失败，票据可能已失效，请重新完成滑块",
+      "invalid_code": "验证码错误或已过期",
+      "login_failed": "登录失败",
+      "cannot_connect": "无法连接华帝云服务器"
+    },
+    "abort": {
+      "already_configured": "该手机号已配置",
+      "reauth_successful": "重新认证成功",
+      "reauth_failed": "无法确定要重新认证的条目",
+      "unique_id_mismatch": "重新认证的账号与原条目不一致"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "华帝智慧家选项",
+        "data": {
+          "poll_interval": "轮询间隔（秒）",
+          "reload_interval": "自动全量重载间隔（秒，0=关闭；重建设备清单与注册表，等效点击\"重载数据\"按钮）",
+          "family_id": "家庭（切换后设备清单按新家庭重建）",
+          "enable_cloud_scenes": "启用云端场景开关（执行端点未经验证，谨慎开启）"
+        }
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "refresh_status": { "name": "刷新状态" },
+      "reload_data": { "name": "重载数据" }
+    },
+    "binary_sensor": {
+      "online": { "name": "在线" },
+      "fault": { "name": "故障" }
+    },
+    "switch": {
+      "power": { "name": "电源" },
+      "bit_smart_temp_adjust": { "name": "智慧云感温" },
+      "bit_timer_preheat": { "name": "定时预热" },
+      "bit_one_key_preheat": { "name": "一键预热" },
+      "bit_waterfall_bath": { "name": "瀑布浴" },
+      "bit_one_key_capacity": { "name": "一键增容" },
+      "bit_cycle_constant_temp": { "name": "循环恒温" },
+      "bit_quick_heat": { "name": "定时速热" },
+      "bit_comfort_bath": { "name": "舒适浴" },
+      "bit_bathtub_fill": { "name": "浴缸注水" },
+      "bit_ai_smart_wash": { "name": "AI智洗" }
+    },
+    "sensor": {
+      "inlet_temp": { "name": "进水温度" },
+      "outlet_temp": { "name": "出水温度" },
+      "water_flow": { "name": "水流量" },
+      "wifi_signal": { "name": "WiFi 信号" },
+      "energy_gas_today": { "name": "今日耗气量" },
+      "energy_water_today": { "name": "今日耗水量" },
+      "energy_gas_week": { "name": "本周耗气量" },
+      "energy_water_week": { "name": "本周耗水量" },
+      "energy_gas_year": { "name": "年度累计用气" },
+      "energy_water_year": { "name": "年度累计用水" }
+    }
+  }
+}

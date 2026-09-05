@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<title>华帝智慧家 · 滑块验证</title>
+<style>
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; background: #f5f6fa; margin: 0; padding: 24px; min-height: 100vh; box-sizing: border-box; display: flex; }
+  /* margin:auto 在 flex 容器内实现安全居中：内容超出视口时也不会被裁掉顶部 */
+  .card { max-width: 420px; width: 100%; margin: auto; background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+  h3 { margin: 0 0 4px; }
+  .sub { color: #888; font-size: 12px; margin-bottom: 16px; }
+  #captcha { min-height: 60px; }
+  .field { margin: 10px 0; }
+  .field label { font-size: 12px; color: #666; display: block; margin-bottom: 4px; }
+  .field textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 12px; font-family: monospace; }
+  button { padding: 8px 14px; border: 0; border-radius: 6px; background: #e60012; color: #fff; font-size: 14px; cursor: pointer; }
+  pre { background: #f7f7f7; padding: 10px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow: auto; }
+
+  /* GT4 挑战面板按锚点元素坐标定位，锚点靠页面顶部时面板会越出视口上沿。
+     这里强制面板固定于视口正中（!important 覆盖 SDK 写入的内联坐标）。 */
+  .geetest_box_wrap {
+    position: fixed !important;
+    left: 50% !important;
+    top: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    margin: 0 !important;
+  }
+  .geetest_mask {
+    position: fixed !important;
+    inset: 0 !important;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <h3>华帝智慧家 · 滑块验证</h3>
+  <div class="sub">完成滑块后票据自动回传给 Home Assistant，回到配置页直接提交即可，无需粘贴。</div>
+  <div id="captcha"></div>
+  <div class="field">
+    <label>票据（自动填充，备用）</label>
+    <textarea id="ticket" rows="5" readonly></textarea>
+  </div>
+  <button id="copy">复制票据</button>
+  <button id="retry" style="margin-left: 8px;">重试回传</button>
+  <pre id="log">等待滑块验证…</pre>
+</div>
+
+<script src="./ct4.js"></script>
+<script>
+(function () {
+  var logEl = document.getElementById('log');
+  function log(s) { logEl.textContent = s; }
+
+  // captchaId 固定用服务端注入值；官方更换时在地址后加 ?captchaId=xxx 覆盖
+  var params = new URLSearchParams(location.search);
+  var captchaId = params.get('captchaId') || '__DEFAULT_CAPTCHA_ID__';
+
+  // 回传地址优先按固定挂载路径推导（兼容页面地址无尾斜杠与反代子路径），
+  // 找不到挂载路径时退回相对当前页面地址解析
+  var MOUNT = '/api/vatti_captcha';
+  var ticketUrl;
+  var at = location.pathname.indexOf(MOUNT);
+  if (at >= 0) {
+    ticketUrl = location.pathname.slice(0, at + MOUNT.length) + '/ticket';
+  } else {
+    ticketUrl = new URL('ticket', location.href).toString();
+  }
+
+  function sendTicket(text) {
+    log('正在回传票据…');
+    fetch(ticketUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: text
+    }).then(function (r) {
+      return r.text().then(function (t) { return { status: r.status, text: t }; });
+    }).then(function (res) {
+      var data = null;
+      try { data = JSON.parse(res.text); } catch (e) { /* 非 JSON 响应 */ }
+      if (data && data.ok) {
+        log('票据已回传成功，请回到 Home Assistant 配置页直接提交。');
+      } else if (data && data.error) {
+        log('回传失败: ' + data.error + '，请手动复制票据。');
+      } else {
+        log('回传失败: HTTP ' + res.status + '（地址 ' + ticketUrl + '），请手动复制票据。');
+      }
+    }).catch(function (err) {
+      log('回传失败: ' + err + '（地址 ' + ticketUrl + '），请手动复制票据。');
+    });
+  }
+
+  var handler = function (captchaObj) {
+    captchaObj.appendTo('#captcha')
+      .onReady(function () { log('挑战已就绪，请完成滑块'); })
+      .onSuccess(function () {
+        var result = captchaObj.getValidate();
+        var text = JSON.stringify(result);
+        document.getElementById('ticket').value = text;
+        sendTicket(text);
+      })
+      .onError(function (e) { log('出错: ' + (e.msg || e.code || JSON.stringify(e))); })
+      .onFail(function (e) { log('验证失败，可重试'); })
+      .onClose(function () { log('已关闭'); });
+  };
+
+  window.initAlicom4({ captchaId: captchaId, https: true }, handler);
+
+  document.getElementById('copy').onclick = function () {
+    var area = document.getElementById('ticket');
+    area.focus();
+    area.select();
+    try { document.execCommand('copy'); log('已复制，请粘贴到 Home Assistant 配置页。'); }
+    catch (e) { log('复制失败，请手动选择文本复制。'); }
+  };
+
+  document.getElementById('retry').onclick = function () {
+    var text = document.getElementById('ticket').value;
+    if (!text) { log('还没有票据，请先完成滑块。'); return; }
+    sendTicket(text);
+  };
+})();
+</script>
+</body>
+</html>

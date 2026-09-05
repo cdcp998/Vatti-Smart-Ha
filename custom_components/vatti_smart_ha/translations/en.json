@@ -1,0 +1,100 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add Vatti Smart Home",
+        "description": "Enter the phone number registered in the Vatti Smart Home app. A verification code will be sent to it.",
+        "data": {
+          "phone": "Phone number"
+        }
+      },
+      "captcha": {
+        "title": "Captcha",
+        "description": "**<a href=\"{url_plain}\" target=\"_blank\">Open the slider captcha page</a>**\n\nFallback addresses (equivalent, each opens in a new tab):\n\n{urls}\n\nAfter solving the slider the ticket is sent back automatically; return to this page and simply submit. If the handover fails, use \"Retry\" on the page; if it still fails, copy the ticket JSON into the field below. A ticket is single-use; request a new one if sending fails.",
+        "data": {
+          "ticket_json": "Captcha ticket (JSON; can be left empty when the automatic handover succeeded)"
+        }
+      },
+      "sms": {
+        "title": "SMS verification code",
+        "description": "A code was sent to {phone}. Enter it below.",
+        "data": {
+          "verification_code": "Verification code"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate",
+        "description": "The login for {phone} is no longer valid (possibly taken over by another client). Solve the slider again and request a new SMS code. Existing device entities are kept."
+      },
+      "family": {
+        "title": "Select family",
+        "description": "This account has multiple families. Choose the one to connect.",
+        "data": {
+          "family_id": "Family"
+        }
+      }
+    },
+    "error": {
+      "invalid_phone": "Invalid phone number",
+      "invalid_ticket": "Captcha ticket is malformed or incomplete",
+      "sms_send_failed": "Sending SMS failed; the ticket may be stale, solve the slider again",
+      "invalid_code": "Verification code wrong or expired",
+      "login_failed": "Login failed",
+      "cannot_connect": "Cannot connect to the Vatti cloud"
+    },
+    "abort": {
+      "already_configured": "This phone number is already configured",
+      "reauth_successful": "Re-authentication successful",
+      "reauth_failed": "Cannot determine the entry to re-authenticate",
+      "unique_id_mismatch": "Account does not match the entry being re-authenticated"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Vatti Smart Ha options",
+        "data": {
+          "poll_interval": "Polling interval (seconds)",
+          "reload_interval": "Automatic full reload interval (seconds, 0=off; rebuilds device list and registry, same as pressing the reload button)",
+          "family_id": "Family (device list is rebuilt for the selected family)",
+          "enable_cloud_scenes": "Enable cloud scene switches (execute endpoint unverified, use with care)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "refresh_status": { "name": "Refresh status" },
+      "reload_data": { "name": "Reload data" }
+    },
+    "binary_sensor": {
+      "online": { "name": "Online" },
+      "fault": { "name": "Fault" }
+    },
+    "switch": {
+      "power": { "name": "Power" },
+      "bit_smart_temp_adjust": { "name": "Cloud temp adjust" },
+      "bit_timer_preheat": { "name": "Timer preheat" },
+      "bit_one_key_preheat": { "name": "One-key preheat" },
+      "bit_waterfall_bath": { "name": "Waterfall bath" },
+      "bit_one_key_capacity": { "name": "One-key capacity" },
+      "bit_cycle_constant_temp": { "name": "Cycle constant temp" },
+      "bit_quick_heat": { "name": "Quick heat" },
+      "bit_comfort_bath": { "name": "Comfort bath" },
+      "bit_bathtub_fill": { "name": "Bathtub fill" },
+      "bit_ai_smart_wash": { "name": "AI smart wash" }
+    },
+    "sensor": {
+      "inlet_temp": { "name": "Inlet temperature" },
+      "outlet_temp": { "name": "Outlet temperature" },
+      "water_flow": { "name": "Water flow" },
+      "wifi_signal": { "name": "WiFi signal" },
+      "energy_gas_today": { "name": "Gas used today" },
+      "energy_water_today": { "name": "Water used today" },
+      "energy_gas_week": { "name": "Gas used this week" },
+      "energy_water_week": { "name": "Water used this week" },
+      "energy_gas_year": { "name": "Total gas this year" },
+      "energy_water_year": { "name": "Total water this year" }
+    }
+  }
+}

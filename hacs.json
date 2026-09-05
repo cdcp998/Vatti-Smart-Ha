@@ -1,0 +1,9 @@
+{
+  "name": "Vatti Smart Ha",
+  "content_in_root": false,
+  "render_readme": true,
+  "homeassistant": "2024.11.0",
+  "country": ["CN", "US"],
+  "zip_release": false,
+  "hacs": "2.0.0"
+}
