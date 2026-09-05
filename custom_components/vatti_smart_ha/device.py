@@ -378,20 +378,29 @@ def raw_field_key(identifier: str) -> str | None:
         return None
     return f"raw_{normalize_identifier(identifier)}"
 
-# GH 前缀燃气热水器 func_switch 功能位（位号语义经 App 实测核对）：
-# 智慧云感温=bit0（实测开关时 func_switch 0->1，历史值 33=云感温+瀑布浴
-# 共存）；func_switch bit5 在 App 里点亮的是瀑布浴，不是 AI智洗；
-# func_swit2 bit2 点亮的是一键增容；bit3 实测点亮循环恒温（App 的
-# cycleConstantTemp3 主开关），开增容会顺带清它（抓包 12->4 佐证两者
-# 互斥）。舒适浴不在本机型功能清单内（属零冷水型）。节能洗在本机型
-# 上未定位到位域（疑走云端），暂不暴露。
-# AI智洗与恒温时段参数走云端服务（saveCld/aiWashProcess、temp_hyster/
-# keep_time），不在位域里。
+# GH 前缀燃气热水器功能位（位号语义经 2026-09-05 三组 App 抓包实测核对，
+# 抓包文件：开发资料/一键增容和节能洗 互斥包 .jsonl、
+# AI智洗 开启 模式切换 瀑布洗 节能洗 常规 关闭.jsonl、智慧云感温.jsonl）：
+# - AI智洗 = func_swit1 bit5：App 开关报文 {"func_swit1":"32"} / {"func_swit1":"0"}；
+#   func_switch bit5 是瀑布浴（{"func_switch":"32"}），不是 AI智洗
+# - 一键预热 = func_switch bit3（0904 抓包 func_switch 0→32→40=32|8 的 bit3）
+# - 瀑布浴 = func_switch bit5（App 模式页"瀑布洗"写 func_switch=32）
+# - 一键增容 = func_swit2 bit2（{"func_swit2":"4"}）
+# - 循环恒温 = func_swit2 bit3（{"func_swit2":"8"}；开增容时 App 发
+#   func_swit2=12 保留本位，增容关循环恒温由设备固件自行处理）
+# - 节能洗 = func_swit1 bit3（{"func_swit1":"8"}），与一键增容互斥
+# 智慧云感温不占任何位域：App 开关只调 saveGh00SmartAdjTemp
+# （isEnabled 0/1 + tempAdjData），全程无 RRPC——此前"func_switch bit0=
+# 智慧云感温"的结论作废（bit0 语义未标定，不再暴露）。AI 智洗的助手
+# 开通状态走 queryCld(aiWashProcess)，与模式位无关（抓包 AIopen=0 恒定）。
+# 舒适浴不在本机型功能清单内（属零冷水型）。
+# AI智洗与智慧云感温不单独出开关：AI智洗（func_swit1 bit5）与云感温
+# （云端 isEnabled）都由 water_heater 模式选择器切换（用户口径：
+# AI智洗/智慧云感温/标准 三态互斥），位域表仍记录 bit5 标定结论。
 GAS_HEATER_BITS = (
-    BitSpec("func_switch", 0, "智慧云感温", "smart_temp_adjust"),
-    BitSpec("func_switch", 1, "定时预热", "timer_preheat"),
     BitSpec("func_switch", 3, "一键预热", "one_key_preheat"),
     BitSpec("func_switch", 5, "瀑布浴", "waterfall_bath"),
+    BitSpec("func_swit1", 3, "节能洗", "energy_saving_wash"),
     BitSpec("func_swit2", 2, "一键增容", "one_key_capacity"),
     BitSpec("func_swit2", 3, "循环恒温", "cycle_constant_temp"),
 )
@@ -410,23 +419,33 @@ GAS_HEATER_ZLS_BITS = (
 WIND_PRESETS = (("1", "低风"), ("2", "中风"), ("3", "高风"))
 
 # 已标定、可安全读改写的功能位（位号 -> 名称），功能位开关的暴露白名单。
-# 热水器"模式选择器"另用 water_heater.HEATER_OPERATION_BITS
-# （AI智洗=bit5、智慧云感温=bit0、标准），二者分开维护。
+# AI智洗/智慧云感温由模式选择器（water_heater）切换，不在此暴露。
 # 位 1（定时预热）取值域未实测，暂不暴露控制。
-# 第二位域 func_swit2 的位见 FUNC_SWIT2_BITS。
+# 主位域 func_switch 见 OPERATION_BITS；第三位域 func_swit1 见
+# FUNC_SWIT1_BITS；func_swit2 见 FUNC_SWIT2_BITS。
 OPERATION_BITS: dict[int, str] = {
-    0: "智慧云感温",
     3: "一键预热",
     5: "瀑布浴",
 }
+
+# func_swit1 的已标定位（位号 -> 名称）：2026-09-05 抓包实测
+# {"func_swit1":"8"}=开节能洗、{"func_swit1":"0"}=关。bit5（AI智洗）
+# 走模式选择器，不作位开关暴露。
+FUNC_SWIT1_BITS: dict[int, str] = {3: "节能洗"}
 
 # 第二功能位域的已标定位（位号 -> 模式名）；func_swit2 bit2 经 App
 # 实测为一键增容，bit3 为循环恒温。读改写只动本位域。
 FUNC_SWIT2_BITS: dict[int, str] = {2: "一键增容", 3: "循环恒温"}
 
-# func_swit2 上的互斥位对：开启一个时同一写指令清除另一个
-# （抓包观测 12->4：开增容清循环恒温）。
-FUNC_SWIT2_MUTEX_PAIR: tuple[int, int] = (2, 3)
+# 跨位域互斥组：组内任一位开启时，同一条 RRPC 显式清掉组内其它位
+# （App 抓包实锤——互斥包 .jsonl，2026-09-05 16:42）：
+#   开一键增容：{"func_swit1":"0","func_swit2":"4"}
+#   开节能洗：  {"func_swit2":"0","func_swit1":"8"}
+# 注意增容↔循环恒温（同在 func_swit2）不在组内：App 开增容时保留
+# 循环恒温位（func_swit2=12），其互斥由设备固件自行处理。
+CAPACITY_ENERGY_MUTEX: frozenset[tuple[str, int]] = frozenset(
+    {("func_swit1", 3), ("func_swit2", 2)}
+)
 
 _SPEC_GAS_HEATER = ProductSpec(
     kind=KIND_GAS_HEATER,

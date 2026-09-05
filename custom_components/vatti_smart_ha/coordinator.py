@@ -38,8 +38,10 @@ from .const import (
     MAX_BACKOFF_INTERVAL,
     MAX_CONCURRENT_STATUS,
     MAX_DEVICE_PAGES,
+    MAX_POLL_INTERVAL,
+    MIN_POLL_INTERVAL,
 )
-from .device import ENERGY_KINDS, ProductSpec, spec_for_device
+from .device import ENERGY_KINDS, HEATER_KINDS, ProductSpec, spec_for_device
 from .exceptions import VattiApiError, VattiAuthError, VattiConnectionError
 from .models import DeviceState, VattiDevice
 
@@ -106,6 +108,8 @@ class VattiRuntimeData:
     scenes: list[dict[str, Any]] = field(default_factory=list)
     scenes_recommended: list[dict[str, Any]] = field(default_factory=list)
     energy: dict[str, EnergyStats] = field(default_factory=dict)
+    # 智慧云感温配置（云端接口，device_id -> {isEnabled, tempAdjData}）
+    smart_temp: dict[str, dict[str, Any]] = field(default_factory=dict)
     family_id: str | None = None
 
 
@@ -126,6 +130,8 @@ class VattiDataCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         )
         self.client = client
         self.entry = entry
+        # 初始间隔走与运行期一致的钳制逻辑（兼容旧配置存的超范围值）
+        self._set_interval(self._interval_seconds())
         self._fail_streak = 0
         self._poll_cycles = 0
         # 上次全量重载的时间戳；用于按选项间隔自动重载
@@ -139,6 +145,8 @@ class VattiDataCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         self._confirm_handles: list[Any] = []
         # 持续拉取失败的设备集合：首次失败 warning，之后 debug
         self._status_failures: set[str] = set()
+        # 云感温开关的下发在途标记：避免刷新覆盖乐观回显
+        self._smart_temp_tasks: set[str] = set()
 
     @property
     def runtime(self) -> VattiRuntimeData:
@@ -146,10 +154,14 @@ class VattiDataCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         return self.entry.runtime_data
 
     def _interval_seconds(self) -> float:
+        """轮询间隔：条目选项值钳制到 MIN–MAX（旧配置的超范围值自动收敛）。"""
         try:
-            return int(self.entry.options.get("poll_interval", DEFAULT_POLL_INTERVAL))
+            value = int(
+                self.entry.options.get("poll_interval", DEFAULT_POLL_INTERVAL)
+            )
         except (TypeError, ValueError):
             return DEFAULT_POLL_INTERVAL
+        return float(max(MIN_POLL_INTERVAL, min(MAX_POLL_INTERVAL, value)))
 
     def spawn_task(self, coro: Coroutine[Any, Any, Any]) -> None:
         """创建后台任务并登记，卸载/关闭时统一取消。"""
@@ -244,9 +256,7 @@ class VattiDataCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         # 位域轨迹：每轮把关键位域值追加到配置目录日志，用于对照 App
         # 操作标定模式位（App 控制页下发走 MQTT，HTTP 抓包不可见）
         self._trace_bits(results)
-
-        # 周期性任务：场景同步每 5 个轮询周期一次；能耗统计从首个周期
-        # 就开始拉，之后每 2 个周期一次，避免启动后的长时间空窗
+        # 云感温配置（isEnabled）不在物模型快照里，单独周期同步
         self._poll_cycles += 1
         if self.entry.options.get("enable_cloud_scenes", False) and (
             self._poll_cycles % _PERIODIC_SYNC_EVERY == 0
@@ -254,6 +264,9 @@ class VattiDataCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
             self._spawn_periodic("_scene_task", self.async_refresh_scenes())
         if self._poll_cycles % 2 == 1:
             self._spawn_periodic("_energy_task", self._async_refresh_energy(devices))
+            # 云感温配置同步：与能耗同频（首个轮询周期即拉取，之后每
+            # 2 个周期一次），避免开关初始长时间不可用
+            self.spawn_task(self.async_refresh_smart_temp())
         # 定时全量重载：到间隔后由后台任务执行（不阻塞本轮状态发布）
         if self._reload_due():
             self._last_reload_at = time.time()
@@ -599,9 +612,12 @@ class VattiDataCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
                 model=device.model,
             )
             known.add(device.device_id)
-        for dev in list(registry.devices.values()):
+        # 遍历用官方辅助函数（registry.devices 作映射查询已弃用，
+        # HA 2027.9 起移除）；只删仅由本条目注册的设备——还挂在其它
+        # 条目下的（len(config_entries) != 1）不动。
+        for dev in dr.async_entries_for_config_entry(registry, self.entry.entry_id):
             config_entries = getattr(dev, "config_entries", set()) or set()
-            if self.entry.entry_id not in config_entries or len(config_entries) != 1:
+            if len(config_entries) != 1:
                 continue
             for domain, device_id in getattr(dev, "identifiers", set()):
                 if domain == DOMAIN and device_id not in known:
@@ -629,6 +645,66 @@ class VattiDataCoordinator(DataUpdateCoordinator[dict[str, DeviceState]]):
         except (VattiConnectionError, VattiApiError) as err:
             _LOGGER.warning("云端场景列表拉取失败: %s", err)
             return self.runtime.scenes
+
+    # ------------------------------------------------------------------
+    # 智慧云感温（云端开关，不占位域）
+    # ------------------------------------------------------------------
+    async def async_refresh_smart_temp(self) -> None:
+        """拉取热水器的智慧云感温配置；失败时保留旧值。"""
+        for device in self.runtime.devices.values():
+            spec = self.runtime.specs.get(device.device_id)
+            if spec is None or spec.kind not in HEATER_KINDS:
+                continue
+            if not device.device_name or not device.product_key:
+                continue
+            try:
+                data = await self.client.query_smart_temp(
+                    device.device_name, device.product_key
+                )
+            except (VattiConnectionError, VattiApiError) as err:
+                _LOGGER.debug("云感温配置拉取失败 (%s): %s", device.name, err)
+                continue
+            config = self.runtime.smart_temp.setdefault(device.device_id, {})
+            config["isEnabled"] = data.get("isEnabled")
+            config["tempAdjData"] = data.get("tempAdjData")
+            config["updated_at"] = time.time()
+
+    async def async_set_smart_temp(self, device_id: str, enabled: bool) -> None:
+        """开/关智慧云感温（saveGh00SmartAdjTemp，isEnabled 0/1）。
+
+        App 的 save 请求携带完整 tempAdjData；若本地缓存缺失则由
+        client.save_smart_temp 内部先查询回填。成功后乐观写入缓存
+        （isEnabled 立即生效），并做一次确认刷新校正。
+        """
+        device = self.runtime.devices.get(device_id)
+        if device is None:
+            raise VattiApiError(f"未知设备: {device_id}")
+        config = self.runtime.smart_temp.get(device_id) or {}
+        current = config.get("isEnabled")
+        if current is not None and bool(current) == enabled:
+            return
+        self._smart_temp_tasks.add(device_id)
+        try:
+            await self.client.save_smart_temp(
+                device.device_name,
+                device.product_key,
+                enabled,
+                temp_adj_data=config.get("tempAdjData"),
+            )
+        except VattiAuthError:
+            self._smart_temp_tasks.discard(device_id)
+            raise
+        except (VattiConnectionError, VattiApiError) as err:
+            self._smart_temp_tasks.discard(device_id)
+            _LOGGER.error("云感温开关保存失败 (%s): %s", device.name, err)
+            return
+        # 乐观回显 + 确认刷新（与 RRPC 控制同节奏）
+        stored = self.runtime.smart_temp.setdefault(device_id, {})
+        stored["isEnabled"] = 1 if enabled else 0
+        stored["updated_at"] = time.time()
+        self._smart_temp_tasks.discard(device_id)
+        self.async_update_listeners()
+        self.spawn_task(self.async_refresh_smart_temp())
 
     async def async_set_scene_status(
         self, instance_id: str, status: bool

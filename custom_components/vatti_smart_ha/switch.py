@@ -6,6 +6,8 @@
 - 云端场景（可选，默认关闭）：
   - 用户联动场景 → 启停开关（sceneStatus 0/1，云端自治规则）
   - 一键场景 → 触发按钮语义的开关（执行后自动复位）
+AI智洗与智慧云感温不出独立开关：二者由 water_heater 模式选择器
+（AI智洗/智慧云感温/标准 三态互斥）切换。
 """
 
 from __future__ import annotations
@@ -22,8 +24,9 @@ from .const import CONF_ENABLE_CLOUD_SCENES, DOMAIN, MANUFACTURER
 from .coordinator import VattiDataCoordinator
 from .device import (
     BitSpec,
+    CAPACITY_ENERGY_MUTEX,
+    FUNC_SWIT1_BITS,
     FUNC_SWIT2_BITS,
-    FUNC_SWIT2_MUTEX_PAIR,
     HEATER_KINDS,
     OPERATION_BITS,
     ProductSpec,
@@ -91,12 +94,14 @@ def _heater_bit_switches(
 ) -> list[SwitchEntity]:
     """热水器的功能位开关；仅暴露已标定的模式位。
 
-    主位域 func_switch 按 OPERATION_BITS 过滤（按位号）；第二位域
-    func_swit2 按 FUNC_SWIT2_BITS 过滤（当前仅瀑布浴一个已标定位）。
+    主位域 func_switch 按 OPERATION_BITS 过滤（按位号）；func_swit1
+    按 FUNC_SWIT1_BITS（节能洗）；func_swit2 按 FUNC_SWIT2_BITS
+    （一键增容/循环恒温）。AI智洗与智慧云感温走模式选择器，不生成开关。
     """
     allowed: list[tuple[str, int]] = [
         ("func_switch", bit) for bit in OPERATION_BITS
-    ] + [("func_swit2", bit) for bit in FUNC_SWIT2_BITS]
+    ] + [("func_swit1", bit) for bit in FUNC_SWIT1_BITS]
+    allowed += [("func_swit2", bit) for bit in FUNC_SWIT2_BITS]
     allowed_set = set(allowed)
     return [
         VattiBitSwitch(coordinator, device, spec, bit)
@@ -168,19 +173,23 @@ class VattiBitSwitch(VattiEntity, SwitchEntity):
         current = state.get_int(self._bit.field) or 0
         mask = 1 << self._bit.bit
         new_value = (current | mask) if on else (current & ~mask)
-        # func_swit2 的互斥位对（一键增容/节能洗）：开启一个时同指令清另一个
-        if (
-            on
-            and self._bit.field == "func_swit2"
-            and self._bit.bit in FUNC_SWIT2_MUTEX_PAIR
-        ):
-            other = next(
-                b for b in FUNC_SWIT2_MUTEX_PAIR if b != self._bit.bit
-            )
-            new_value &= ~(1 << other)
-        if new_value == current:
+        message: dict[str, str] = {}
+        if new_value != current:
+            message[self._bit.field] = str(new_value)
+        # 跨位域互斥组（CAPACITY_ENERGY_MUTEX）：开启一键增容时同指令
+        # 清节能洗位、开节能洗时清增容位（App 抓包的显式清位写法，
+        # 两条指令都在同一帧里带两个字段的值）。关闭操作不联动。
+        if on and (self._bit.field, self._bit.bit) in CAPACITY_ENERGY_MUTEX:
+            for field, bit in CAPACITY_ENERGY_MUTEX:
+                if field == self._bit.field:
+                    continue
+                partner = state.get_int(field) or 0
+                cleared = partner & ~(1 << bit)
+                if cleared != partner:
+                    message[field] = str(cleared)
+        if not message:
             return
-        await self.async_send({self._bit.field: str(new_value)})
+        await self.async_send(message)
 
 
 def _scene_device_info() -> DeviceInfo:

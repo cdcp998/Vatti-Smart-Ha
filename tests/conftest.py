@@ -151,6 +151,18 @@ device_registry = ModuleType("homeassistant.helpers.device_registry")
 device_registry.DeviceInfo = dict
 device_registry.async_get = MagicMock()
 
+
+def _entries_for_config_entry(registry, config_entry_id):
+    """模拟 HA 的注册表辅助函数：返回挂在指定条目下的设备。"""
+    return [
+        dev
+        for dev in getattr(registry, "devices", {}).values()
+        if config_entry_id in getattr(dev, "config_entries", set())
+    ]
+
+
+device_registry.async_entries_for_config_entry = _entries_for_config_entry
+
 entity_registry = ModuleType("homeassistant.helpers.entity_registry")
 entity_registry.async_get = MagicMock()
 entity_registry.async_remove = MagicMock()

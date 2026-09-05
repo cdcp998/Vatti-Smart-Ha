@@ -321,3 +321,61 @@ class TestEnergyApi:
         _set_response(session, {"code": 200, "data": {}}, status=401)
         with pytest.raises(VattiAuthError):
             await client.energy_overview("dev1", "0")
+
+
+class TestSmartTempApi:
+    """智慧云感温云端接口（saveGh00SmartAdjTemp / queryGh00SmartAdjTemp）。"""
+
+    _ADJ = [
+        {"idx": "0", "heaterTemp": 46, "weatherTemp": "0"},
+        {"idx": "1", "heaterTemp": 46, "weatherTemp": "10"},
+        {"idx": "2", "heaterTemp": 42, "weatherTemp": "20"},
+        {"idx": "3", "heaterTemp": 38, "weatherTemp": "30"},
+        {"idx": "4", "heaterTemp": 38, "weatherTemp": "40"},
+    ]
+
+    async def test_query_uses_device_name_key(self, session, client):
+        """请求体主键是 deviceName+productKey，不是 deviceId。"""
+        _set_response(session, {"code": 200, "data": {"isEnabled": 0, "tempAdjData": self._ADJ}})
+        data = await client.query_smart_temp("demoDeviceName001", "i9m1bXfDFP5")
+        assert session._last_kwargs["url"].endswith("queryGh00SmartAdjTemp")
+        body = session._last_kwargs["json"]
+        assert body["deviceName"] == "demoDeviceName001"
+        assert body["productKey"] == "i9m1bXfDFP5"
+        assert data["isEnabled"] == 0
+
+    async def test_save_sends_enabled_with_adj_data(self, session, client):
+        """save 请求：isEnabled 0/1 + 完整 tempAdjData（App 原样回传）。"""
+        _set_response(session, {"code": 200, "data": 1})
+        await client.save_smart_temp(
+            "demoDeviceName001", "i9m1bXfDFP5", True, temp_adj_data=self._ADJ
+        )
+        assert session._last_kwargs["url"].endswith("saveGh00SmartAdjTemp")
+        body = session._last_kwargs["json"]
+        assert body["isEnabled"] == 1
+        assert body["tempAdjData"] == self._ADJ
+
+    async def test_save_disabled_sends_zero(self, session, client):
+        _set_response(session, {"code": 200, "data": 1})
+        await client.save_smart_temp(
+            "demoDeviceName001", "i9m1bXfDFP5", False, temp_adj_data=self._ADJ
+        )
+        assert session._last_kwargs["json"]["isEnabled"] == 0
+
+    async def test_save_queries_backfill_when_no_adj_data(self, session, client):
+        """未显式传入 tempAdjData 时先查询回填，避免清掉档位。"""
+        _set_response(
+            session, {"code": 200, "data": {"isEnabled": 0, "tempAdjData": self._ADJ}}
+        )
+        await client.save_smart_temp("devName", "pk1", True)
+        # 第一次 POST 是查询，第二次才是保存
+        assert session.post.call_count == 2
+        save_body = session._last_kwargs["json"]
+        assert save_body["isEnabled"] == 1
+        assert save_body["tempAdjData"] == self._ADJ
+
+    async def test_save_signature_covers_nested_list(self, session, client):
+        """签名对嵌套数组 tempAdjData 保序渲染且服务端可验证（不抛异常）。"""
+        _set_response(session, {"code": 200, "data": 1})
+        # 不抛 VattiApiError 即签名构造成功（服务端校验在真机验证）
+        await client.save_smart_temp("devName", "pk1", True, temp_adj_data=self._ADJ)

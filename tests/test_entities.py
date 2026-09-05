@@ -27,7 +27,7 @@ async def env(integration):
     entry.runtime_data = integration.coordinator.VattiRuntimeData(client=MagicMock())
     client = entry.runtime_data.client
     client.family_list = AsyncMock(return_value=[{"familyId": "f1"}])
-    client.device_list = AsyncMock(return_value=[{"id": "d1", "productId": "GH000174", "status": 1, "nickname": "热水器"}])
+    client.device_list = AsyncMock(return_value=[{"id": "d1", "productId": "GH000174", "status": 1, "nickname": "热水器", "snCode": ""}])
     client.property_status = AsyncMock(
         return_value={
             "props": {
@@ -36,10 +36,14 @@ async def env(integration):
                 "owater_temp": "40",
                 "iwater_temp": "20",
                 "func_switch": "40",  # bit3 + bit5
+                "func_swit1": "0",
                 "func_swit2": "12",
                 "master_err": "0",
                 "err_lock": "0",
                 "rssi": "-59",
+                # 物模型属性里的设备序列号（181245 抓包实测；
+                # device/list 的 snCode 字段实测为空串）
+                "snCode": "1725001001901",
                 "weird_new_field": "158",
             },
             "ts": {"powerStat": 1788420320570},
@@ -89,6 +93,20 @@ class TestSpec:
         entity = integration.water_heater.VattiWaterHeater(coord, device, spec)
         assert "picture" not in entity.device_info
         assert entity.device_info["name"] == device.name
+        # 序列号取自物模型属性 snCode（device/list 的 snCode 为空）
+        assert entity.device_info["serial_number"] == "1725001001901"
+
+    def test_device_info_no_sn_code_no_serial_key(self, env):
+        """状态快照和 device/list 都没有 snCode 时，不设置该键。"""
+        from custom_components.vatti_smart_ha.models import VattiDevice
+
+        integration, coord, _client = env
+        bare = VattiDevice.from_api(
+            {"id": "d2", "productId": "GH000174", "status": 1, "nickname": "x"}
+        )
+        spec = coord.runtime.specs["d1"]
+        entity = integration.water_heater.VattiWaterHeater(coord, bare, spec)
+        assert "serial_number" not in entity.device_info
 
 
 class TestWaterHeater:
@@ -107,16 +125,19 @@ class TestWaterHeater:
         assert entity.target_temperature == 42.0
 
     def test_current_operation_ai_wash_priority(self, env):
-        # func_switch=32 -> bit5 (AI智洗) 为模式选择器最高优先
+        # func_swit1=32 -> bit5 (AI智洗)
+        integration, coord, _client = env
+        coord.runtime.states["d1"] = DeviceState(
+            device_id="d1",
+            props={"func_swit1": "32", "powerStat": "1", "heater_temp": "42"},
+        )
         entity = self._entity(env)
         assert entity.current_operation == "AI智洗"
 
     def test_current_operation_cloud_temp(self, env):
-        # func_switch=1 -> bit0 (智慧云感温)
+        # 智慧云感温：云感温缓存 isEnabled=1（无位域）
         integration, coord, _client = env
-        coord.runtime.states["d1"] = DeviceState(
-            device_id="d1", props={"func_switch": "1", "powerStat": "1"}
-        )
+        coord.runtime.smart_temp["d1"] = {"isEnabled": 1}
         entity = self._entity(env)
         assert entity.current_operation == "智慧云感温"
 
@@ -124,7 +145,8 @@ class TestWaterHeater:
         # 仅 bit3 (一键预热，物理开关位) 置位时模式选择器显示"标准"
         integration, coord, _client = env
         coord.runtime.states["d1"] = DeviceState(
-            device_id="d1", props={"func_switch": "8", "powerStat": "1"}
+            device_id="d1",
+            props={"func_switch": "8", "powerStat": "1", "heater_temp": "42"},
         )
         entity = self._entity(env)
         assert entity.current_operation == "标准"
@@ -140,7 +162,7 @@ class TestWaterHeater:
 
     def test_operation_list(self, env):
         entity = self._entity(env)
-        assert entity.operation_list == ["智慧云感温", "AI智洗", "标准"]
+        assert entity.operation_list == ["AI智洗", "智慧云感温", "标准"]
 
     def test_supported_features(self, env):
         entity = self._entity(env)
@@ -171,42 +193,82 @@ class TestWaterHeater:
         integration, coord, _client = env
         coord.runtime.states["d1"] = DeviceState(
             device_id="d1",
-            props={"func_switch": "0", "powerStat": "1"},
+            props={"func_swit1": "0", "powerStat": "1"},
         )
         entity = self._entity(env)
         entity.async_send = AsyncMock()
-        # 切到"AI智洗"(bit5)：清模式掩码后置 bit5 -> 32
+        # 切到"AI智洗"：读改写 func_swit1 置 bit5 -> 32
         await entity.async_set_operation_mode("AI智洗")
-        entity.async_send.assert_awaited_once_with({"func_switch": "32", "powerStat": "1"})
+        entity.async_send.assert_awaited_once_with({"func_swit1": "32", "powerStat": "1"})
 
-    async def test_set_operation_mode_standard_clears_all(self, env):
+    async def test_set_operation_mode_ai_wash_disables_smart_temp(self, env):
+        """AI智洗与云感温互斥：切 AI智洗时若云感温开着则顺带关闭。"""
         integration, coord, _client = env
         coord.runtime.states["d1"] = DeviceState(
             device_id="d1",
-            props={"func_switch": "33", "powerStat": "1"},  # bit0|bit5
+            props={"func_swit1": "0", "powerStat": "1"},
         )
+        coord.runtime.smart_temp["d1"] = {"isEnabled": 1}
+        coord.async_set_smart_temp = AsyncMock()
         entity = self._entity(env)
         entity.async_send = AsyncMock()
-        # 选"标准"：清除全部模式位 -> 0
-        await entity.async_set_operation_mode("标准")
-        entity.async_send.assert_awaited_once_with({"func_switch": "0", "powerStat": "1"})
+        await entity.async_set_operation_mode("AI智洗")
+        entity.async_send.assert_awaited_once_with({"func_swit1": "32", "powerStat": "1"})
+        coord.async_set_smart_temp.assert_awaited_once_with("d1", False)
 
-    async def test_set_operation_mode_ignores_non_selector_bits(self, env):
+    async def test_set_operation_mode_smart_temp_calls_cloud(self, env):
+        """切到"智慧云感温"只调云端开关，不发 RRPC。"""
         integration, coord, _client = env
-        coord.runtime.states["d1"] = DeviceState(
-            device_id="d1",
-            props={"func_switch": "8", "powerStat": "1"},  # bit3 一键预热
-        )
+        coord.async_set_smart_temp = AsyncMock()
         entity = self._entity(env)
         entity.async_send = AsyncMock()
-        # 一键预热不在模式选择器里（它是独立功能位开关），选择器不响应
-        await entity.async_set_operation_mode("瀑布浴")
+        await entity.async_set_operation_mode("智慧云感温")
         entity.async_send.assert_not_awaited()
+        coord.async_set_smart_temp.assert_awaited_once_with("d1", True)
+
+    async def test_set_operation_mode_standard(self, env):
+        """标准 = 清 AI智洗位 + 关云感温。"""
+        integration, coord, _client = env
+        coord.runtime.states["d1"] = DeviceState(
+            device_id="d1",
+            props={"func_swit1": "32", "powerStat": "1"},  # AI智洗开
+        )
+        coord.runtime.smart_temp["d1"] = {"isEnabled": 1}
+        coord.async_set_smart_temp = AsyncMock()
+        entity = self._entity(env)
+        entity.async_send = AsyncMock()
+        await entity.async_set_operation_mode("标准")
+        entity.async_send.assert_awaited_once_with({"func_swit1": "0", "powerStat": "1"})
+        coord.async_set_smart_temp.assert_awaited_once_with("d1", False)
+
+    async def test_set_operation_mode_standard_keeps_other_bits(self, env):
+        """标准只清 AI智洗位：一键预热等其他物理位保留。"""
+        integration, coord, _client = env
+        coord.runtime.states["d1"] = DeviceState(
+            device_id="d1",
+            props={"func_switch": "40", "func_swit1": "40", "powerStat": "1"},
+        )
+        entity = self._entity(env)
+        entity.async_send = AsyncMock()
+        # func_swit1=40（节能洗|AI智洗）：只清 AI智洗位 -> 8（节能洗保留）
+        await entity.async_set_operation_mode("标准")
+        entity.async_send.assert_awaited_once_with({"func_swit1": "8", "powerStat": "1"})
 
     async def test_set_operation_mode_already_on(self, env):
+        integration, coord, _client = env
+        coord.runtime.states["d1"] = DeviceState(
+            device_id="d1",
+            props={"func_swit1": "32", "powerStat": "1"},  # AI智洗已置位
+        )
         entity = self._entity(env)
         entity.async_send = AsyncMock()
-        await entity.async_set_operation_mode("AI智洗")  # bit5 已置位（40=bit3|bit5）
+        await entity.async_set_operation_mode("AI智洗")
+        entity.async_send.assert_not_awaited()
+
+    async def test_set_operation_mode_unknown(self, env):
+        entity = self._entity(env)
+        entity.async_send = AsyncMock()
+        await entity.async_set_operation_mode("不存在")
         entity.async_send.assert_not_awaited()
 
     async def test_set_operation_mode_unknown(self, env):
@@ -278,19 +340,85 @@ class TestBitSwitch:
         entity.async_send.assert_not_awaited()
 
     async def test_func_swit2_mutex_clears_partner(self, env):
-        """开启一键增容（bit2）时同指令清除循环恒温（bit3）。"""
+        """开节能洗（func_swit1 bit3）时同指令清除一键增容（func_swit2 bit2）。"""
         integration, coord, _client = env
         coord.runtime.states["d1"] = DeviceState(
-            device_id="d1", props={"func_swit2": "12"}  # bit2|bit3
+            device_id="d1",
+            props={"func_swit1": "0", "func_swit2": "4"},  # 增容开
+        )
+        device = coord.runtime.devices["d1"]
+        spec = coord.runtime.specs["d1"]
+        bit_spec = integration.device.BitSpec("func_swit1", 3, "节能洗")
+        entity = integration.switch.VattiBitSwitch(coord, device, spec, bit_spec)
+        entity.async_send = AsyncMock()
+        # 抓包写法：{"func_swit2":"0","func_swit1":"8"}（一帧两字段）
+        await entity.async_turn_on()
+        entity.async_send.assert_awaited_once_with(
+            {"func_swit1": "8", "func_swit2": "0"}
+        )
+
+    async def test_capacity_turn_on_clears_energy_wash(self, env):
+        """开一键增容（func_swit2 bit2）时同指令清除节能洗（func_swit1 bit3）。"""
+        integration, coord, _client = env
+        coord.runtime.states["d1"] = DeviceState(
+            device_id="d1",
+            props={"func_swit1": "8", "func_swit2": "0"},  # 节能洗开
         )
         device = coord.runtime.devices["d1"]
         spec = coord.runtime.specs["d1"]
         bit_spec = integration.device.BitSpec("func_swit2", 2, "一键增容")
         entity = integration.switch.VattiBitSwitch(coord, device, spec, bit_spec)
         entity.async_send = AsyncMock()
-        # 12 已含 bit2，但互斥要求清 bit3：12 & ~8 = 4
+        # 抓包写法：{"func_swit1":"0","func_swit2":"4"}
         await entity.async_turn_on()
-        entity.async_send.assert_awaited_once_with({"func_swit2": "4"})
+        entity.async_send.assert_awaited_once_with(
+            {"func_swit2": "4", "func_swit1": "0"}
+        )
+
+    async def test_capacity_turn_on_keeps_cycle_temp(self, env):
+        """开增容不清循环恒温：增容↔循环恒温的互斥由设备固件处理
+        （App 抓包开增容发 func_swit2=12 保留循环恒温位）。"""
+        integration, coord, _client = env
+        coord.runtime.states["d1"] = DeviceState(
+            device_id="d1",
+            props={"func_swit1": "0", "func_swit2": "8"},  # 循环恒温开
+        )
+        device = coord.runtime.devices["d1"]
+        spec = coord.runtime.specs["d1"]
+        bit_spec = integration.device.BitSpec("func_swit2", 2, "一键增容")
+        entity = integration.switch.VattiBitSwitch(coord, device, spec, bit_spec)
+        entity.async_send = AsyncMock()
+        # 8 | 4 = 12：循环恒温位保留
+        await entity.async_turn_on()
+        entity.async_send.assert_awaited_once_with({"func_swit2": "12"})
+
+    async def test_mutex_not_triggered_on_turn_off(self, env):
+        """互斥只在开启时联动，关闭不发送额外字段。"""
+        integration, coord, _client = env
+        coord.runtime.states["d1"] = DeviceState(
+            device_id="d1",
+            props={"func_swit1": "8", "func_swit2": "4"},
+        )
+        device = coord.runtime.devices["d1"]
+        spec = coord.runtime.specs["d1"]
+        bit_spec = integration.device.BitSpec("func_swit1", 3, "节能洗")
+        entity = integration.switch.VattiBitSwitch(coord, device, spec, bit_spec)
+        entity.async_send = AsyncMock()
+        await entity.async_turn_off()
+        entity.async_send.assert_awaited_once_with({"func_swit1": "0"})
+
+    def test_ai_wash_and_smart_temp_have_no_switch_entity(self, env):
+        """AI智洗/智慧云感温不再出独立开关：统一由模式选择器切换。"""
+        integration, coord, _client = env
+        device = coord.runtime.devices["d1"]
+        spec = coord.runtime.specs["d1"]
+        entities = integration.switch._heater_bit_switches(coord, device, spec)
+        names = {e._attr_name for e in entities}
+        # 位开关只剩：一键预热/瀑布浴/节能洗/一键增容/循环恒温
+        assert names == {
+            "一键预热", "瀑布浴", "节能洗", "一键增容", "循环恒温",
+        }
+        assert not hasattr(integration.switch, "VattiSmartTempSwitch")
 
 
 class TestBinarySensor:

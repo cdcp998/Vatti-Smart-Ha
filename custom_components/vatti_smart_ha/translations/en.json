@@ -84,12 +84,6 @@
       "power": {
         "name": "Power"
       },
-      "bit_smart_temp_adjust": {
-        "name": "Cloud temp adjust"
-      },
-      "bit_timer_preheat": {
-        "name": "Timer preheat"
-      },
       "bit_one_key_preheat": {
         "name": "One-key preheat"
       },
@@ -101,6 +95,9 @@
       },
       "bit_cycle_constant_temp": {
         "name": "Cycle constant temp"
+      },
+      "bit_energy_saving_wash": {
+        "name": "Energy-saving wash"
       },
       "bit_quick_heat": {
         "name": "Quick heat"

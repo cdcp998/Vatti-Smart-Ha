@@ -94,6 +94,14 @@ class TestVattiDevice:
         device = VattiDevice.from_api(_device_data())
         assert device.picture_url == ""
 
+    def test_sn_code_captured(self):
+        device = VattiDevice.from_api(_device_data(snCode="1730J5A1B2C3D4E5"))
+        assert device.sn_code == "1730J5A1B2C3D4E5"
+
+    def test_sn_code_default_empty(self):
+        device = VattiDevice.from_api(_device_data())
+        assert device.sn_code == ""
+
     def test_name_fallback_chain(self):
         device = VattiDevice.from_api(_device_data(nickname=None))
         assert device.name == "devName0"

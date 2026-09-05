@@ -37,11 +37,24 @@ class VattiEntity(CoordinatorEntity[VattiDataCoordinator]):
         # 注意：不要在 DeviceInfo 里传 picture——新版 HA 的设备注册表
         # 已移除该字段，传入会让所有实体添加失败（TypeError）。
         # 设备图片请在 HA 设备页手动设置。
+        #
+        # 序列号：device/list 的 snCode 实测为空串（181245 抓包），
+        # 真实值在物模型属性 snCode（property/status，如 "1725001001901"）。
+        # __init__ 发生在首刷之后，状态快照可用；取不到时回退
+        # device/list 的 sn_code。snCode 是静态字段，注册一次即可。
+        sn_code = ""
+        state = self.coordinator.runtime.states.get(device.device_id)
+        if state is not None:
+            sn_code = state.get("snCode") or state.get("sncode") or ""
+        if not sn_code:
+            sn_code = device.sn_code
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, device.device_id)},
             name=device.name,
             manufacturer=MANUFACTURER,
             model=device.model or spec.kind_name,
+            # 设备序列号；取不到时不设置该键，避免空值显示
+            **({"serial_number": sn_code} if sn_code else {}),
         )
 
     def scoped_unique_id(self, suffix: str) -> str:

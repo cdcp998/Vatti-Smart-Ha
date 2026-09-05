@@ -29,6 +29,11 @@ EP_FAMILY_LIST: Final = "/api/app/v1/family/list"
 EP_DEVICE_LIST: Final = "/api/app/v1/device/list"
 EP_PROPERTY_STATUS: Final = "/api/app/v1/device/property/status"
 EP_DEVICE_RRPC: Final = "/api/app/v1/device/rrpc"
+# 智慧云感温：纯云端开关（2026-09-05 抓包标定：开关只调
+# saveGh00SmartAdjTemp，isEnabled 0/1 + tempAdjData 温度映射表，
+# 全程无设备 RRPC 报文）
+EP_QUERY_SMART_TEMP: Final = "/api/app/v1/device/queryGh00SmartAdjTemp"
+EP_SAVE_SMART_TEMP: Final = "/api/app/v1/device/saveGh00SmartAdjTemp"
 # 云端场景：联动场景启停走 saveUserScene（同接口带 sceneStatus 0/1）
 EP_SCENE_LIST: Final = "/api/app/v1/scene/listUserScene"
 EP_SCENE_RECOMMEND: Final = "/api/app/v1/scene/recommentScene"
@@ -59,9 +64,9 @@ CONF_ENABLE_CLOUD_SCENES: Final = "enable_cloud_scenes"
 # 全量重载（设备清单+注册表标定+状态）的自动执行周期；0 表示关闭
 CONF_RELOAD_INTERVAL: Final = "reload_interval"
 
-DEFAULT_POLL_INTERVAL: Final = 30
-MIN_POLL_INTERVAL: Final = 10
-MAX_POLL_INTERVAL: Final = 600
+DEFAULT_POLL_INTERVAL: Final = 5
+MIN_POLL_INTERVAL: Final = 1
+MAX_POLL_INTERVAL: Final = 60
 DEFAULT_ENABLE_CLOUD_SCENES: Final = False
 # 默认 30 分钟全量重载一次；0=关闭
 DEFAULT_RELOAD_INTERVAL: Final = 1800
@@ -77,9 +82,10 @@ API_TIMEOUT: Final = 15
 DEVICE_PAGE_SIZE: Final = 200
 MAX_DEVICE_PAGES: Final = 10
 
-# 并发拉取设备状态的协程上限；连续失败时轮询间隔按指数退避，上限见下
+# 并发拉取设备状态的协程上限；连续失败时轮询间隔按指数退避，上限对齐
+# MAX_POLL_INTERVAL（默认 5s 起步：10→20→40→60 封顶）
 MAX_CONCURRENT_STATUS: Final = 4
-MAX_BACKOFF_INTERVAL: Final = 600
+MAX_BACKOFF_INTERVAL: Final = 60
 
 # 阿里云盾滑块 captchaId；也可在滑块页面上手动修改
 DEFAULT_CAPTCHA_ID: Final = "ffff91a30eea7c6e20d8e9aa7857f38b"

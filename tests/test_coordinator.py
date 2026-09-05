@@ -44,6 +44,7 @@ def coordinator(integration):
     coord._energy_task = None
     coord._reload_task = None
     coord._status_failures = set()
+    coord._smart_temp_tasks = set()
     coord.logger = MagicMock()
     coord.update_interval = timedelta(seconds=30)
     coord.async_update_listeners = MagicMock()
@@ -53,35 +54,42 @@ def coordinator(integration):
 
 class TestBackoff:
     def test_initial_interval(self, coordinator):
-        assert coordinator._interval_seconds() == 30
+        assert coordinator._interval_seconds() == 5
 
     def test_apply_backoff_doubles(self, coordinator):
         coordinator._apply_backoff()
         assert coordinator._fail_streak == 1
-        assert coordinator.update_interval == timedelta(seconds=60)
+        assert coordinator.update_interval == timedelta(seconds=10)
 
     def test_backoff_sequence(self, coordinator):
-        for expected in (60, 120, 240, 480, 600):
+        for expected in (10, 20, 40, 60, 60):
             coordinator._apply_backoff()
             assert coordinator.update_interval == timedelta(seconds=expected)
 
     def test_backoff_capped(self, coordinator):
         for _ in range(10):
             coordinator._apply_backoff()
-        assert coordinator.update_interval == timedelta(seconds=600)
+        assert coordinator.update_interval == timedelta(seconds=60)
 
     def test_reset_backoff(self, coordinator):
         coordinator._apply_backoff()
         coordinator._apply_backoff()
         coordinator.reset_backoff()
         assert coordinator._fail_streak == 0
-        assert coordinator.update_interval == timedelta(seconds=30)
+        assert coordinator.update_interval == timedelta(seconds=5)
 
     def test_options_interval(self, coordinator):
-        coordinator.entry.options = {"poll_interval": 120}
-        assert coordinator._interval_seconds() == 120
+        coordinator.entry.options = {"poll_interval": 55}
+        assert coordinator._interval_seconds() == 55
         coordinator.reset_backoff()
-        assert coordinator.update_interval == timedelta(seconds=120)
+        assert coordinator.update_interval == timedelta(seconds=55)
+
+    def test_options_interval_clamped(self, coordinator):
+        """旧配置存的超范围值（此前的 10–600）自动收敛到 1–60。"""
+        coordinator.entry.options = {"poll_interval": 600}
+        assert coordinator._interval_seconds() == 60
+        coordinator.entry.options = {"poll_interval": 0}
+        assert coordinator._interval_seconds() == 1
 
 
 class TestUpdateData:
@@ -129,8 +137,8 @@ class TestUpdateData:
         coordinator.client.family_list.side_effect = VattiConnectionError("down")
         with pytest.raises(uc.UpdateFailed):
             await coordinator._async_update_data()
-        # 退避已生效
-        assert coordinator.update_interval == timedelta(seconds=60)
+        # 退避已生效（5s 起步，首个失败翻倍到 10s）
+        assert coordinator.update_interval == timedelta(seconds=10)
 
     async def test_api_error_raises_update_failed(self, coordinator):
         import homeassistant.helpers.update_coordinator as uc
@@ -607,3 +615,121 @@ class TestEnergy:
             await coordinator._async_update_data()
         await asyncio.sleep(0)
         coordinator.client.energy_overview.assert_awaited()
+
+
+class TestSmartTemp:
+    """智慧云感温云端开关：状态同步与控制。"""
+
+    _ADJ = [
+        {"idx": "0", "heaterTemp": 46, "weatherTemp": "0"},
+        {"idx": "1", "heaterTemp": 46, "weatherTemp": "10"},
+    ]
+
+    async def test_refresh_smart_temp_stores_config(self, coordinator):
+        """燃气热水器的云感温配置写入 runtime.smart_temp。"""
+        device = _device()
+        device.device_name = "demoDeviceName001"
+        device.product_key = "i9m1bXfDFP5"
+        coordinator.runtime.devices["d1"] = device
+        coordinator.runtime.specs["d1"] = MagicMock(kind="gas_water_heater")
+        coordinator.client.query_smart_temp = AsyncMock(
+            return_value={"isEnabled": 0, "tempAdjData": self._ADJ}
+        )
+        await coordinator.async_refresh_smart_temp()
+        entry = coordinator.runtime.smart_temp["d1"]
+        assert entry["isEnabled"] == 0
+        assert entry["tempAdjData"] == self._ADJ
+        assert entry["updated_at"] > 0
+
+    async def test_refresh_skips_device_without_name(self, coordinator):
+        """deviceName 缺失的设备不发起查询。"""
+        coordinator.runtime.devices["d1"] = _device()
+        coordinator.runtime.specs["d1"] = MagicMock(kind="gas_water_heater")
+        coordinator.client.query_smart_temp = AsyncMock()
+        await coordinator.async_refresh_smart_temp()
+        coordinator.client.query_smart_temp.assert_not_awaited()
+
+    async def test_refresh_skips_non_heater(self, coordinator):
+        """非热水器品类不查询云感温。"""
+        device = _device()
+        device.device_name = "name1"
+        device.product_key = "pk1"
+        coordinator.runtime.devices["d1"] = device
+        coordinator.runtime.specs["d1"] = MagicMock(kind="gas_stove")
+        coordinator.client.query_smart_temp = AsyncMock()
+        await coordinator.async_refresh_smart_temp()
+        coordinator.client.query_smart_temp.assert_not_awaited()
+
+    async def test_refresh_failure_keeps_old(self, coordinator):
+        device = _device()
+        device.device_name = "name1"
+        device.product_key = "pk1"
+        coordinator.runtime.devices["d1"] = device
+        coordinator.runtime.specs["d1"] = MagicMock(kind="gas_water_heater")
+        coordinator.runtime.smart_temp["d1"] = {
+            "isEnabled": 1, "tempAdjData": self._ADJ, "updated_at": 1.0,
+        }
+        coordinator.client.query_smart_temp = AsyncMock(
+            side_effect=VattiConnectionError("down")
+        )
+        await coordinator.async_refresh_smart_temp()
+        entry = coordinator.runtime.smart_temp["d1"]
+        assert entry["isEnabled"] == 1
+        assert entry["updated_at"] == 1.0
+
+    async def test_set_smart_temp_optimistic_and_confirm(self, coordinator):
+        """开关成功后乐观回显 isEnabled，并触发确认刷新。"""
+        device = _device()
+        device.device_name = "name1"
+        device.product_key = "pk1"
+        coordinator.runtime.devices["d1"] = device
+        coordinator.runtime.specs["d1"] = MagicMock(kind="gas_water_heater")
+        coordinator.runtime.smart_temp["d1"] = {"isEnabled": 0}
+        coordinator.client.save_smart_temp = AsyncMock()
+        coordinator.client.query_smart_temp = AsyncMock(
+            return_value={"isEnabled": 1, "tempAdjData": self._ADJ}
+        )
+        # mock 吞掉协程参数会产生 never-awaited 噪音，改为直接关闭
+        coordinator.spawn_task = MagicMock(side_effect=lambda coro: coro.close())
+        await coordinator.async_set_smart_temp("d1", True)
+        coordinator.client.save_smart_temp.assert_awaited_once_with(
+            "name1", "pk1", True, temp_adj_data=None
+        )
+        assert coordinator.runtime.smart_temp["d1"]["isEnabled"] == 1
+        coordinator.async_update_listeners.assert_called()
+        # 确认刷新已调度
+        coordinator.spawn_task.assert_called_once()
+
+    async def test_set_smart_temp_noop_when_same(self, coordinator):
+        """目标状态与缓存一致时不发请求。"""
+        device = _device()
+        device.device_name = "name1"
+        device.product_key = "pk1"
+        coordinator.runtime.devices["d1"] = device
+        coordinator.runtime.smart_temp["d1"] = {"isEnabled": 1}
+        coordinator.client.save_smart_temp = AsyncMock()
+        await coordinator.async_set_smart_temp("d1", True)
+        coordinator.client.save_smart_temp.assert_not_awaited()
+
+    async def test_set_smart_temp_unknown_device_raises(self, coordinator):
+        from custom_components.vatti_smart_ha.exceptions import VattiApiError
+
+        with pytest.raises(VattiApiError):
+            await coordinator.async_set_smart_temp("ghost", True)
+
+    async def test_set_smart_temp_api_failure_keeps_state(self, coordinator):
+        """保存接口失败：丢弃乐观标记、保留旧缓存、不上报监听者。"""
+        device = _device()
+        device.device_name = "name1"
+        device.product_key = "pk1"
+        coordinator.runtime.devices["d1"] = device
+        coordinator.runtime.smart_temp["d1"] = {"isEnabled": 0}
+        coordinator.client.save_smart_temp = AsyncMock(
+            side_effect=VattiConnectionError("down")
+        )
+        listeners = coordinator.async_update_listeners
+        listeners.reset_mock()
+        await coordinator.async_set_smart_temp("d1", True)
+        assert coordinator.runtime.smart_temp["d1"]["isEnabled"] == 0
+        assert "d1" not in coordinator._smart_temp_tasks
+        listeners.assert_not_called()

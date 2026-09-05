@@ -44,11 +44,12 @@ def test_zero_cold_heater_has_five_bits():
     assert len(spec.bits) == 6
 
 
-def test_waterfall_bath_bit_on_second_bank():
-    """位映射经 App 实测核对：瀑布浴=func_switch bit5；增容/循环恒温在 func_swit2。"""
+def test_bit_map_recalibrated_from_captures():
+    """位映射经 2026-09-05 三组抓包核对：AI智洗/节能洗在 func_swit1。"""
     from custom_components.vatti_smart_ha.device import (
+        CAPACITY_ENERGY_MUTEX,
+        FUNC_SWIT1_BITS,
         FUNC_SWIT2_BITS,
-        FUNC_SWIT2_MUTEX_PAIR,
         OPERATION_BITS,
     )
 
@@ -58,18 +59,27 @@ def test_waterfall_bath_bit_on_second_bank():
     assert len(waterfall) == 1
     assert waterfall[0].field == "func_switch"
     assert waterfall[0].bit == 5
-    assert OPERATION_BITS == {0: "智慧云感温", 3: "一键预热", 5: "瀑布浴"}
-    # 增容/循环恒温在第二位域（此前 bit2 误标为瀑布浴、bit3 误标为节能洗）
+    assert OPERATION_BITS == {3: "一键预热", 5: "瀑布浴"}
+    # 节能洗在 func_swit1 bit3（AI智洗.jsonl：swit1=8 开节能洗）
+    assert FUNC_SWIT1_BITS == {3: "节能洗"}
+    energy = [b for b in spec.bits if b.name == "节能洗"]
+    assert (energy[0].field, energy[0].bit) == ("func_swit1", 3)
+    # AI智洗不出位开关（func_swit1 bit5 由模式选择器切换），位域表不含它
+    assert not [b for b in spec.bits if b.name == "AI智洗"]
+    # 增容/循环恒温在 func_swit2
     assert FUNC_SWIT2_BITS == {2: "一键增容", 3: "循环恒温"}
-    assert FUNC_SWIT2_MUTEX_PAIR == (2, 3)
     capacity = [b for b in spec.bits if b.name == "一键增容"]
     cycle = [b for b in spec.bits if b.name == "循环恒温"]
     assert (capacity[0].field, capacity[0].bit) == ("func_swit2", 2)
     assert (cycle[0].field, cycle[0].bit) == ("func_swit2", 3)
+    # 互斥组是增容↔节能洗（跨位域），增容↔循环恒温由固件处理
+    assert CAPACITY_ENERGY_MUTEX == frozenset(
+        {("func_swit1", 3), ("func_swit2", 2)}
+    )
     # 舒适浴不在本机型功能清单内（属零冷水型），不得出现
     assert not [b for b in spec.bits if b.name == "舒适浴"]
-    # 节能洗位域未定位，不暴露开关
-    assert not [b for b in spec.bits if b.name == "节能洗"]
+    # 智慧云感温不在任何位域（纯云端开关 saveGh00SmartAdjTemp）
+    assert not [b for b in spec.bits if b.name == "智慧云感温"]
 
 
 def test_electric_heater_by_prefix():
@@ -257,7 +267,7 @@ def test_real_device_dump_fully_covered():
         "order1": "0", "order2": "0", "order3": "0", "order4": "0",
         "order5": "0", "pwm_max": "100", "remain_water": "0",
         "remote_c": "0", "reTime": "0", "sClrTime": "0",
-        "snCode": "1212504002902", "softRTim_H": "0", "softRTim_M": "0",
+        "snCode": "1725001001901", "softRTim_H": "0", "softRTim_M": "0",
         "sv": "0", "t_s_gas": "21", "total_water": "6",
         "vGasZ": "0", "vol_gas": "0", "vol_water": "0",
         "voltage": "0", "vWaterZ": "0", "vWaterZT": "0", "warn_state": "0",

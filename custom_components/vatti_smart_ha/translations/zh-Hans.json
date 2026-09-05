@@ -84,12 +84,6 @@
       "power": {
         "name": "电源"
       },
-      "bit_smart_temp_adjust": {
-        "name": "智慧云感温"
-      },
-      "bit_timer_preheat": {
-        "name": "定时预热"
-      },
       "bit_one_key_preheat": {
         "name": "一键预热"
       },
@@ -101,6 +95,9 @@
       },
       "bit_cycle_constant_temp": {
         "name": "循环恒温"
+      },
+      "bit_energy_saving_wash": {
+        "name": "节能洗"
       },
       "bit_quick_heat": {
         "name": "定时速热"

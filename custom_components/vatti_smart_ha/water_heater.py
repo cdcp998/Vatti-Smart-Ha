@@ -1,19 +1,25 @@
 """热水器实体：water_heater 平台。
 
 状态来源（均为字符串）：
-- heater_temp: 设定温度（目标温度）
+- heater_temp: 设备设定温度（目标温度）
 - owater_temp / iwater_temp: 出水/进水温度
 - powerStat: 电源 0/1
-- func_switch: 功能位域，按位解释为模式
+- func_switch / func_swit1 / func_swit2: 功能位域，按位解释
 
 控制：
 - 设置温度下发 {"heater_temp": "<值>"}
 - 开关机下发 {"powerStat": "0"/"1"}
-- 模式切换按位读改写 func_switch：清除其它模式位后置目标位，整值回发
+- 模式三态互斥（2026-09-05 抓包标定）：
+  - AI智洗 = func_swit1 bit5（App 报文 {"func_swit1":"32"} / {"func_swit1":"0"}）
+  - 智慧云感温 = 云端开关 saveGh00SmartAdjTemp（isEnabled 0/1，无 RRPC）
+  - 标准 = 清 AI智洗位 + 关闭云感温
+- 一键预热（func_switch bit3）、瀑布浴（func_switch bit5）、节能洗
+  （func_swit1 bit3）等物理功能位独立暴露为开关，不参与模式选择器
 """
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.water_heater import (
@@ -23,8 +29,9 @@ from homeassistant.components.water_heater import (
 from homeassistant.const import ATTR_TEMPERATURE, STATE_OFF, UnitOfTemperature
 
 from .const import DOMAIN
-from .device import HEATER_KINDS, OPERATION_BITS, ProductSpec
+from .device import HEATER_KINDS, ProductSpec
 from .entity import VattiEntity
+from .exceptions import VattiError
 from .models import VattiDevice
 
 if TYPE_CHECKING:
@@ -32,16 +39,17 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-# 模式位读改写时需要清除的掩码（选中一个模式即退出其它模式）
-_MODE_MASK = sum(1 << bit for bit in OPERATION_BITS)
+_LOGGER = logging.getLogger(__name__)
 
-# AI智洗走 func_switch bit5（语义文件 bit5 模板为"智洗/请选择沐浴模式"，
-# App 实测该位与瀑布浴物理按键无关），智慧云感温走 bit0（实测 0->1）。
-# 二者与标准模式组成模式选择器；位开关仍暴露各自的物理位。
-HEATER_OPERATION_BITS: dict[int, str] = {
-    0: "智慧云感温",
-    5: "AI智洗",
-}
+# 模式选择器互斥掩码：仅 AI智洗位（func_swit1 bit5）。
+# "标准" = 清该位 + 关闭云感温；节能洗（func_swit1 bit3）是独立开关，
+# 不归选择器管（选择器三态 = AI智洗/智慧云感温/标准，用户口径）。
+_AI_WASH_MASK = 1 << 5
+
+# 模式列表：AI智洗（位域）与智慧云感温（云端开关）互斥，标准为兜底
+_MODE_AI_WASH = "AI智洗"
+_MODE_SMART_TEMP = "智慧云感温"
+_MODE_STANDARD = "标准"
 
 
 async def async_setup_entry(
@@ -80,8 +88,8 @@ class VattiWaterHeater(VattiEntity, WaterHeaterEntity):
             supported |= WaterHeaterEntityFeature.OPERATION_MODE
             # current_operation 只会返回列表中的值（HA 约定）
             self._attr_operation_list = [
-                name for _bit, name in sorted(HEATER_OPERATION_BITS.items())
-            ] + ["标准"]
+                _MODE_AI_WASH, _MODE_SMART_TEMP, _MODE_STANDARD,
+            ]
         self._attr_supported_features = supported
 
     @property
@@ -104,6 +112,11 @@ class VattiWaterHeater(VattiEntity, WaterHeaterEntity):
 
     @property
     def current_operation(self) -> str | None:
+        """当前模式：AI智洗位优先，其次云感温，都无则标准。
+
+        三者互斥（App 语义）：AI智洗看 func_swit1 bit5，智慧云感温看
+        云端 isEnabled，其余（含一键预热/瀑布浴等物理位）均显示标准。
+        """
         state = self.state_obj
         if state is None or not self.spec.bits:
             return None
@@ -111,14 +124,15 @@ class VattiWaterHeater(VattiEntity, WaterHeaterEntity):
         if power == 0:
             # 关机返回 off（HA 前端译为"关闭"），避免状态显示为未知
             return STATE_OFF
-        func = state.get_int("func_switch")
-        if func is None:
-            return None
-        # 高位优先：bit5 (AI智洗) 优先于 bit0 (智慧云感温)
-        for bit, name in sorted(HEATER_OPERATION_BITS.items(), reverse=True):
-            if (func >> bit) & 1:
-                return name
-        return "标准"
+        swit1 = state.get_int("func_swit1")
+        if swit1 is not None and (_AI_WASH_MASK & swit1):
+            return _MODE_AI_WASH
+        smart_temp = self.coordinator.runtime.smart_temp.get(
+            self.device.device_id
+        ) or {}
+        if smart_temp.get("isEnabled") == 1:
+            return _MODE_SMART_TEMP
+        return _MODE_STANDARD
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         temperature = kwargs.get(ATTR_TEMPERATURE)
@@ -136,32 +150,49 @@ class VattiWaterHeater(VattiEntity, WaterHeaterEntity):
         await self.async_send({self.spec.power_field: "0"})
 
     async def async_set_operation_mode(self, operation_mode: str) -> None:
-        """按位读改写 func_switch：清除其它模式位后置目标位，整值回发。
+        """三态互斥切换：AI智洗 / 智慧云感温 / 标准。
 
-        选"标准"时清除全部模式位（AI智洗/智慧云感温均退出）。
+        - AI智洗：读改写 func_swit1，清 AI智洗位后置位，整值回发；
+          云感温若开着则先关（互斥）
+        - 智慧云感温：调云端 saveGh00SmartAdjTemp isEnabled=1；
+          AI智洗位若在则同流程清掉（互斥）
+        - 标准：清 AI智洗位 + 关闭云感温
         """
         state = self.state_obj
         if state is None or not self.spec.bits:
             return
-        current = state.get_int("func_switch") or 0
-        target_bit = next(
-            (
-                bit
-                for bit, name in HEATER_OPERATION_BITS.items()
-                if name == operation_mode
-            ),
-            None,
-        )
+        smart_temp_on = (
+            self.coordinator.runtime.smart_temp.get(self.device.device_id) or {}
+        ).get("isEnabled") == 1
+
+        if operation_mode == _MODE_SMART_TEMP:
+            await self.coordinator.async_set_smart_temp(self.device.device_id, True)
+            return
+
+        if operation_mode == _MODE_AI_WASH:
+            target_bit = 5
+        elif operation_mode == _MODE_STANDARD:
+            target_bit = None
+        else:
+            return
+
+        current = state.get_int("func_swit1") or 0
         if target_bit is not None:
             if (current >> target_bit) & 1:
                 return
-            new_value = (current & ~_MODE_MASK) | (1 << target_bit)
-        elif operation_mode == "标准":
-            new_value = current & ~_MODE_MASK
+            new_value = (current & ~_AI_WASH_MASK) | (1 << target_bit)
         else:
-            return
-        message: dict[str, Any] = {"func_switch": str(new_value)}
+            new_value = current & ~_AI_WASH_MASK
+        message: dict[str, Any] = {"func_swit1": str(new_value)}
         # 开机状态下切模式时保持电源位，避免顺带关机
         if state.get_int(self.spec.power_field) == 1:
             message[self.spec.power_field] = "1"
         await self.async_send(message)
+        # 互斥兜底：AI智洗/标准下云感温不应保持开启
+        if smart_temp_on:
+            try:
+                await self.coordinator.async_set_smart_temp(
+                    self.device.device_id, False
+                )
+            except VattiError as err:
+                _LOGGER.error("退出云感温失败 (%s): %s", self.device.name, err)

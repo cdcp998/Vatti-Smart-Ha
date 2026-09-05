@@ -34,6 +34,8 @@ from .const import (
     EP_LOGIN_CODE,
     EP_ONEKEY_EXECUTE,
     EP_PROPERTY_STATUS,
+    EP_QUERY_SMART_TEMP,
+    EP_SAVE_SMART_TEMP,
     EP_SCENE_DETAIL,
     EP_SCENE_LIST,
     EP_SCENE_RECOMMEND,
@@ -273,6 +275,49 @@ class VattiClient:
     async def set_properties(self, device_id: str, props: dict[str, Any]) -> None:
         """以属性键值形式下发控制指令（封装为单帧 RRPC）。"""
         await self.device_rrpc(device_id, props)
+
+    # ------------------------------------------------------------------
+    # 智慧云感温：纯云端开关（2026-09-05 抓包标定）。
+    # App 开/关云感温只调 saveGh00SmartAdjTemp（isEnabled 0/1，附带完整
+    # tempAdjData 温度映射表），全程无 RRPC；请求体主键是
+    # deviceName + productKey，不是 deviceId。
+    # ------------------------------------------------------------------
+    async def query_smart_temp(
+        self, device_name: str, product_key: str
+    ) -> dict[str, Any]:
+        """查询智慧云感温配置。
+
+        返回 {"isEnabled": 0/1, "tempAdjData": [{idx, heaterTemp,
+        weatherTemp}, ...], "area"/"nowWeather" 等}；tempAdjData 为按
+        气温档映射的目标出水温度表。
+        """
+        body = {"deviceName": str(device_name), "productKey": str(product_key)}
+        data = await self._request(EP_QUERY_SMART_TEMP, body)
+        return data if isinstance(data, dict) else {}
+
+    async def save_smart_temp(
+        self,
+        device_name: str,
+        product_key: str,
+        enabled: bool,
+        temp_adj_data: list[dict[str, Any]] | None = None,
+    ) -> None:
+        """保存智慧云感温开关状态。
+
+        App 的 save 请求总是携带完整 tempAdjData（App 从查询结果原样
+        回传）；未显式传入时先查询一次回填，避免清掉用户调好的档位。
+        """
+        if temp_adj_data is None:
+            current = await self.query_smart_temp(device_name, product_key)
+            temp_adj_data = current.get("tempAdjData")
+        body: dict[str, Any] = {
+            "deviceName": str(device_name),
+            "productKey": str(product_key),
+            "isEnabled": 1 if enabled else 0,
+        }
+        if temp_adj_data:
+            body["tempAdjData"] = temp_adj_data
+        await self._request(EP_SAVE_SMART_TEMP, body)
 
     # ------------------------------------------------------------------
     # 云端场景

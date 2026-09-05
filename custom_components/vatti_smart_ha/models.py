@@ -93,10 +93,15 @@ class VattiDevice:
     name: str
     product_id: str
     product_key: str
+    # 云端设备名（device/list 的 deviceName）：智慧云感温等云端接口的
+    # 请求体用的是 deviceName+productKey，不是 deviceId
+    device_name: str
     model: str
     category_name: str
     family_id: str
     online: bool
+    # 设备序列号（device/list 的 snCode），进 HA 设备信息 serial_number
+    sn_code: str = ""
     picture_url: str = ""
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
@@ -118,10 +123,13 @@ class VattiDevice:
             name=str(name),
             product_id=str(data.get("productId") or ""),
             product_key=str(data.get("productKey") or ""),
+            device_name=str(data.get("deviceName") or ""),
             model=str(data.get("model") or ""),
             category_name=str(data.get("categoryName") or ""),
             family_id=str(data.get("familyId") or ""),
             online=online,
+            # 设备序列号（snCode）：设备信息 serial_number 的数据源
+            sn_code=str(data.get("snCode") or ""),
             # 云端产品图（OSS URL）；缺省为空时不设置设备图片
             picture_url=str(data.get("picUrl") or data.get("pictureUrl") or ""),
             raw=data,
