@@ -273,3 +273,56 @@ def test_real_device_dump_fully_covered():
             or identifier in reserved
             or identifier in HIDDEN_IDENTIFIERS
         ), f"字段 {identifier} 未覆盖，会生成未标定动态实体"
+
+
+def test_hidden_identifier_matching_normalized():
+    """隐藏清单按规范化键匹配：真机拼写的大小写/分隔符漂移不漏网。"""
+    from custom_components.vatti_smart_ha.device import is_hidden_identifier
+
+    # 真机 2026-09 上报的拼写（与隐藏清单存档拼写存在漂移）
+    variants = (
+        "sncode", "snCode", "SNCODE",
+        "pwm.max", "pwm_max", "PWM_MAX",
+        "CH4", "ch4", "CO", "co",
+        "WpV", "wpv", "WPV",
+        "allwater_flow", "all_water_flow",
+        "volwater", "vol_water",
+        "ts_gas", "t_s_gas",
+        "sclrTime", "sClrTime",
+        "cycleswitch", "cycleSwitch",
+        "wWaterz", "vWaterZT", "vWaterZ",
+        "SoftRTimLH", "softRTim_M",
+    )
+    for ident in variants:
+        assert is_hidden_identifier(ident), f"{ident} 应命中隐藏清单"
+    for keep in ("heater_temp", "rssi", "owater_temp", "iwater_temp", "water_flow"):
+        assert not is_hidden_identifier(keep), f"{keep} 不应命中隐藏清单"
+
+
+def test_raw_field_labels_cover_known_spellings():
+    """已知拼写的物模型字段全部有诊断显示名；未知字段返回 None。"""
+    from custom_components.vatti_smart_ha.device import raw_field_label
+
+    for ident in (
+        "pwm.max", "pwm_max", "sncode", "snCode", "WpV", "wpv",
+        "allwater_flow", "all_water_flow", "volwater", "vol_water",
+        "ts_gas", "t_s_gas", "sclrTime", "sClrTime", "CH4", "ch4",
+        "cycleswitch", "cycleSwitch", "wWaterz", "vWaterZ", "vWaterZT",
+        "babyTemp", "softTemp", "remain_water", "bathMode", "order1",
+        "1order_w", "fEnergy", "sv", "htb", "CTO1", "env_temp",
+    ):
+        assert raw_field_label(ident) is not None, f"{ident} 缺显示名"
+    assert raw_field_label("totally_unknown_field") is None
+
+
+def test_raw_label_spelling_variants_agree():
+    """同一字段的不同拼写必须映射到完全相同的显示名。"""
+    from custom_components.vatti_smart_ha.device import (
+        RAW_FIELD_LABELS,
+        RAW_FIELD_LABELS_NORM,
+        normalize_identifier,
+    )
+
+    for ident, label in RAW_FIELD_LABELS.items():
+        norm_key = normalize_identifier(ident)
+        assert RAW_FIELD_LABELS_NORM[norm_key] == label, f"{ident} 标签不一致"

@@ -386,6 +386,32 @@ class TestSensors:
         # 规格内字段不会重复出现在动态列表
         assert "owater_temp" not in names
 
+    def test_dynamic_known_field_uses_label(self, env):
+        """已知拼写字段显示标定名并挂翻译键；未标定字段保持前缀。"""
+        integration, coord, _client = env
+        device = coord.runtime.devices["d1"]
+        spec = coord.runtime.specs["d1"]
+        state = coord.runtime.states["d1"]
+        state.props["pwm.max"] = "100"
+        state.props["babyTemp"] = "38"
+        state.props["sv"] = "1"
+        state.props["SoftRTimLH"] = "0"
+        dyn = integration.sensor._dynamic_specs(coord, device, spec)
+        by_id = {s.identifier: s for s in dyn}
+        # 已标定语义：显示中文，带翻译键，默认禁用
+        pwm = by_id["pwm.max"]
+        assert pwm.name == "PWM 上限"
+        assert pwm.key == "raw_pwmmax"
+        assert pwm.default_disabled is True
+        assert by_id["babyTemp"].name == "宝宝浴温度"
+        assert by_id["babyTemp"].key == "raw_babytemp"
+        # 语义未确认：仍保留"未标定"前缀，无翻译键
+        sv = by_id["sv"]
+        assert sv.name == "未标定 sv"
+        assert sv.key is None
+        # SoftRTimLH 与 softRTim_H 是同族拼写漂移，规范化后共用未标定名
+        assert by_id["SoftRTimLH"].name == "未标定 softrtimh"
+
 
 class TestEnergySensor:
     """能耗传感器：取值、单位、状态类、附加属性。"""

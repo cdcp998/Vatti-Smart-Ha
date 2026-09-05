@@ -77,6 +77,66 @@ def test_energy_keys_match_definitions():
     assert not missing, f"缺失翻译的能耗键: {missing}"
 
 
+def test_raw_field_keys_have_translations():
+    """已标定语义的诊断字段必须有 raw_* 翻译键且两语言同构；未标定字段不得进翻译。"""
+    from custom_components.vatti_smart_ha.device import (
+        RAW_FIELD_LABELS,
+        normalize_identifier,
+    )
+
+    calibrated = {
+        f"raw_{normalize_identifier(i)}": (zh, en)
+        for i, (zh, en) in RAW_FIELD_LABELS.items()
+        if not zh.startswith("未标定")
+    }
+    zh = _keys("sensor")
+    zh_map: dict[str, str] = {}
+    en_map: dict[str, str] = {}
+    for path in _translations_dir().glob("*.json"):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        section = data.get("entity", {}).get("sensor", {})
+        target = zh_map if path.name.startswith("zh") else en_map
+        for key, item in section.items():
+            target[key] = item.get("name", "")
+
+    missing = set(calibrated) - set(zh_map)
+    assert not missing, f"zh-Hans 缺失 raw_* 翻译键: {sorted(missing)}"
+    # 两份语言文件的 sensor 段键集合必须完全一致（同构，防漂移）
+    assert set(zh_map) == set(en_map), (
+        f"中英翻译键不一致: {sorted(set(zh_map) ^ set(en_map))}"
+    )
+    # 未标定字段不得进翻译（显示名由"未标定 <identifier>"回退给出）
+    uncalibrated = {
+        f"raw_{normalize_identifier(i)}": zh
+        for i, (zh, en) in RAW_FIELD_LABELS.items()
+        if zh.startswith("未标定")
+    }
+    leaked = set(uncalibrated) & set(zh_map)
+    assert not leaked, f"未标定字段不应有翻译键: {sorted(leaked)}"
+    # 标签内容与 device 表一致，英文不得残留中文
+    for key, (zh_label, en_label) in calibrated.items():
+        assert zh_map[key] == zh_label, f"zh {key} 标签与 device 表不一致"
+        assert en_map[key] == en_label, f"en {key} 标签与 device 表不一致"
+        assert not re.search(r"[\u4e00-\u9fff]", en_map[key]), f"en {key} 残留中文"
+
+
+def test_raw_labels_cover_hidden_and_dump():
+    """隐藏清单全部字段在 RAW_FIELD_LABELS 有条目（含未标定命名）。"""
+    from custom_components.vatti_smart_ha.device import (
+        HIDDEN_IDENTIFIERS,
+        RAW_FIELD_LABELS,
+        normalize_identifier,
+    )
+
+    labeled = {normalize_identifier(i) for i in RAW_FIELD_LABELS}
+    missing = [
+        name
+        for name in HIDDEN_IDENTIFIERS
+        if normalize_identifier(name) not in labeled
+    ]
+    assert not missing, f"HIDDEN_IDENTIFIERS 中缺显示名的字段: {missing}"
+
+
 def test_no_chinese_in_english_translations():
     """英文翻译不得残留中文（防止复制后忘改）。"""
     en = _translations_dir() / "en.json"

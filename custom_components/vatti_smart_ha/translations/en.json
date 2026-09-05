@@ -64,37 +64,282 @@
   },
   "entity": {
     "button": {
-      "refresh_status": { "name": "Refresh status" },
-      "reload_data": { "name": "Reload data" }
+      "refresh_status": {
+        "name": "Refresh status"
+      },
+      "reload_data": {
+        "name": "Reload data"
+      }
     },
     "binary_sensor": {
-      "online": { "name": "Online" },
-      "fault": { "name": "Fault" }
+      "online": {
+        "name": "Online"
+      },
+      "fault": {
+        "name": "Fault"
+      }
     },
     "switch": {
-      "power": { "name": "Power" },
-      "bit_smart_temp_adjust": { "name": "Cloud temp adjust" },
-      "bit_timer_preheat": { "name": "Timer preheat" },
-      "bit_one_key_preheat": { "name": "One-key preheat" },
-      "bit_waterfall_bath": { "name": "Waterfall bath" },
-      "bit_one_key_capacity": { "name": "One-key capacity" },
-      "bit_cycle_constant_temp": { "name": "Cycle constant temp" },
-      "bit_quick_heat": { "name": "Quick heat" },
-      "bit_comfort_bath": { "name": "Comfort bath" },
-      "bit_bathtub_fill": { "name": "Bathtub fill" },
-      "bit_ai_smart_wash": { "name": "AI smart wash" }
+      "power": {
+        "name": "Power"
+      },
+      "bit_smart_temp_adjust": {
+        "name": "Cloud temp adjust"
+      },
+      "bit_timer_preheat": {
+        "name": "Timer preheat"
+      },
+      "bit_one_key_preheat": {
+        "name": "One-key preheat"
+      },
+      "bit_waterfall_bath": {
+        "name": "Waterfall bath"
+      },
+      "bit_one_key_capacity": {
+        "name": "One-key capacity"
+      },
+      "bit_cycle_constant_temp": {
+        "name": "Cycle constant temp"
+      },
+      "bit_quick_heat": {
+        "name": "Quick heat"
+      },
+      "bit_comfort_bath": {
+        "name": "Comfort bath"
+      },
+      "bit_bathtub_fill": {
+        "name": "Bathtub fill"
+      },
+      "bit_ai_smart_wash": {
+        "name": "AI smart wash"
+      }
     },
     "sensor": {
-      "inlet_temp": { "name": "Inlet temperature" },
-      "outlet_temp": { "name": "Outlet temperature" },
-      "water_flow": { "name": "Water flow" },
-      "wifi_signal": { "name": "WiFi signal" },
-      "energy_gas_today": { "name": "Gas used today" },
-      "energy_water_today": { "name": "Water used today" },
-      "energy_gas_week": { "name": "Gas used this week" },
-      "energy_water_week": { "name": "Water used this week" },
-      "energy_gas_year": { "name": "Total gas this year" },
-      "energy_water_year": { "name": "Total water this year" }
+      "inlet_temp": {
+        "name": "Inlet temperature"
+      },
+      "outlet_temp": {
+        "name": "Outlet temperature"
+      },
+      "water_flow": {
+        "name": "Water flow"
+      },
+      "wifi_signal": {
+        "name": "WiFi signal"
+      },
+      "energy_gas_today": {
+        "name": "Gas used today"
+      },
+      "energy_water_today": {
+        "name": "Water used today"
+      },
+      "energy_gas_week": {
+        "name": "Gas used this week"
+      },
+      "energy_water_week": {
+        "name": "Water used this week"
+      },
+      "energy_gas_year": {
+        "name": "Total gas this year"
+      },
+      "energy_water_year": {
+        "name": "Total water this year"
+      },
+      "raw_1orderw": {
+        "name": "Reservation 1 weekdays"
+      },
+      "raw_2orderw": {
+        "name": "Reservation 2 weekdays"
+      },
+      "raw_3orderw": {
+        "name": "Reservation 3 weekdays"
+      },
+      "raw_4orderw": {
+        "name": "Reservation 4 weekdays"
+      },
+      "raw_5orderw": {
+        "name": "Reservation 5 weekdays"
+      },
+      "raw_allwaterflow": {
+        "name": "Total water flow"
+      },
+      "raw_babytemp": {
+        "name": "Baby bath temp"
+      },
+      "raw_bathmode": {
+        "name": "Bath mode"
+      },
+      "raw_bathswitch": {
+        "name": "Bath switch"
+      },
+      "raw_bathwater1": {
+        "name": "Bath water volume 1"
+      },
+      "raw_bathwater2": {
+        "name": "Bath water volume 2"
+      },
+      "raw_ch4": {
+        "name": "Methane concentration"
+      },
+      "raw_cload": {
+        "name": "Current load"
+      },
+      "raw_co": {
+        "name": "CO concentration"
+      },
+      "raw_coldtemp": {
+        "name": "Cold water temp"
+      },
+      "raw_countdown": {
+        "name": "Countdown"
+      },
+      "raw_ctrlnum": {
+        "name": "Control count"
+      },
+      "raw_cycleswitch": {
+        "name": "Cycle switch"
+      },
+      "raw_devconfig": {
+        "name": "Device config"
+      },
+      "raw_devfh": {
+        "name": "Factory calib FH"
+      },
+      "raw_devfl": {
+        "name": "Factory calib FL"
+      },
+      "raw_devhh": {
+        "name": "Factory calib HH"
+      },
+      "raw_devhl": {
+        "name": "Factory calib HL"
+      },
+      "raw_devlpm": {
+        "name": "Factory calib LPM"
+      },
+      "raw_devph": {
+        "name": "Factory calib PH"
+      },
+      "raw_devpl": {
+        "name": "Factory calib PL"
+      },
+      "raw_devstate": {
+        "name": "Device state"
+      },
+      "raw_devstate2": {
+        "name": "Device state 2"
+      },
+      "raw_envtemp": {
+        "name": "Ambient temp"
+      },
+      "raw_fancurrent": {
+        "name": "Fan current"
+      },
+      "raw_fanspeed": {
+        "name": "Fan speed"
+      },
+      "raw_firegear": {
+        "name": "Burner level"
+      },
+      "raw_fwver": {
+        "name": "Firmware version"
+      },
+      "raw_gassource": {
+        "name": "Gas source type"
+      },
+      "raw_hwstate": {
+        "name": "Hardware state"
+      },
+      "raw_hwver": {
+        "name": "Hardware version"
+      },
+      "raw_keeptime": {
+        "name": "Keep-warm duration"
+      },
+      "raw_loadlimit": {
+        "name": "Load limit"
+      },
+      "raw_mantemp": {
+        "name": "Men bath temp"
+      },
+      "raw_nortemp": {
+        "name": "Standard bath temp"
+      },
+      "raw_oldmantemp": {
+        "name": "Elder bath temp"
+      },
+      "raw_order1": {
+        "name": "Reservation 1"
+      },
+      "raw_order2": {
+        "name": "Reservation 2"
+      },
+      "raw_order3": {
+        "name": "Reservation 3"
+      },
+      "raw_order4": {
+        "name": "Reservation 4"
+      },
+      "raw_order5": {
+        "name": "Reservation 5"
+      },
+      "raw_orderswitch": {
+        "name": "Reservation switch"
+      },
+      "raw_pwmmax": {
+        "name": "PWM max"
+      },
+      "raw_remainwater": {
+        "name": "Remaining water"
+      },
+      "raw_runstate": {
+        "name": "Run state"
+      },
+      "raw_sncode": {
+        "name": "Serial number"
+      },
+      "raw_softtemp": {
+        "name": "AI wash temp"
+      },
+      "raw_systick": {
+        "name": "System tick"
+      },
+      "raw_temphyster": {
+        "name": "Constant-temp hysteresis"
+      },
+      "raw_tempmode": {
+        "name": "Temp mode"
+      },
+      "raw_totalwater": {
+        "name": "Total water used"
+      },
+      "raw_vgasz": {
+        "name": "Zero calib vGasZ"
+      },
+      "raw_volgas": {
+        "name": "Total gas used"
+      },
+      "raw_voltage": {
+        "name": "Voltage"
+      },
+      "raw_volwater": {
+        "name": "Total water used"
+      },
+      "raw_vwaterz": {
+        "name": "Zero calib vWaterZ"
+      },
+      "raw_vwaterzt": {
+        "name": "Zero calib vWaterZT"
+      },
+      "raw_warnstate": {
+        "name": "Warning state"
+      },
+      "raw_womentemp": {
+        "name": "Beauty bath temp"
+      },
+      "raw_wwaterz": {
+        "name": "Zero calib wWaterz"
+      }
     }
   }
 }

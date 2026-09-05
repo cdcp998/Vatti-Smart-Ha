@@ -64,37 +64,282 @@
   },
   "entity": {
     "button": {
-      "refresh_status": { "name": "刷新状态" },
-      "reload_data": { "name": "重载数据" }
+      "refresh_status": {
+        "name": "刷新状态"
+      },
+      "reload_data": {
+        "name": "重载数据"
+      }
     },
     "binary_sensor": {
-      "online": { "name": "在线" },
-      "fault": { "name": "故障" }
+      "online": {
+        "name": "在线"
+      },
+      "fault": {
+        "name": "故障"
+      }
     },
     "switch": {
-      "power": { "name": "电源" },
-      "bit_smart_temp_adjust": { "name": "智慧云感温" },
-      "bit_timer_preheat": { "name": "定时预热" },
-      "bit_one_key_preheat": { "name": "一键预热" },
-      "bit_waterfall_bath": { "name": "瀑布浴" },
-      "bit_one_key_capacity": { "name": "一键增容" },
-      "bit_cycle_constant_temp": { "name": "循环恒温" },
-      "bit_quick_heat": { "name": "定时速热" },
-      "bit_comfort_bath": { "name": "舒适浴" },
-      "bit_bathtub_fill": { "name": "浴缸注水" },
-      "bit_ai_smart_wash": { "name": "AI智洗" }
+      "power": {
+        "name": "电源"
+      },
+      "bit_smart_temp_adjust": {
+        "name": "智慧云感温"
+      },
+      "bit_timer_preheat": {
+        "name": "定时预热"
+      },
+      "bit_one_key_preheat": {
+        "name": "一键预热"
+      },
+      "bit_waterfall_bath": {
+        "name": "瀑布浴"
+      },
+      "bit_one_key_capacity": {
+        "name": "一键增容"
+      },
+      "bit_cycle_constant_temp": {
+        "name": "循环恒温"
+      },
+      "bit_quick_heat": {
+        "name": "定时速热"
+      },
+      "bit_comfort_bath": {
+        "name": "舒适浴"
+      },
+      "bit_bathtub_fill": {
+        "name": "浴缸注水"
+      },
+      "bit_ai_smart_wash": {
+        "name": "AI智洗"
+      }
     },
     "sensor": {
-      "inlet_temp": { "name": "进水温度" },
-      "outlet_temp": { "name": "出水温度" },
-      "water_flow": { "name": "水流量" },
-      "wifi_signal": { "name": "WiFi 信号" },
-      "energy_gas_today": { "name": "今日耗气量" },
-      "energy_water_today": { "name": "今日耗水量" },
-      "energy_gas_week": { "name": "本周耗气量" },
-      "energy_water_week": { "name": "本周耗水量" },
-      "energy_gas_year": { "name": "年度累计用气" },
-      "energy_water_year": { "name": "年度累计用水" }
+      "inlet_temp": {
+        "name": "进水温度"
+      },
+      "outlet_temp": {
+        "name": "出水温度"
+      },
+      "water_flow": {
+        "name": "水流量"
+      },
+      "wifi_signal": {
+        "name": "WiFi 信号"
+      },
+      "energy_gas_today": {
+        "name": "今日耗气量"
+      },
+      "energy_water_today": {
+        "name": "今日耗水量"
+      },
+      "energy_gas_week": {
+        "name": "本周耗气量"
+      },
+      "energy_water_week": {
+        "name": "本周耗水量"
+      },
+      "energy_gas_year": {
+        "name": "年度累计用气"
+      },
+      "energy_water_year": {
+        "name": "年度累计用水"
+      },
+      "raw_1orderw": {
+        "name": "预约 1 星期"
+      },
+      "raw_2orderw": {
+        "name": "预约 2 星期"
+      },
+      "raw_3orderw": {
+        "name": "预约 3 星期"
+      },
+      "raw_4orderw": {
+        "name": "预约 4 星期"
+      },
+      "raw_5orderw": {
+        "name": "预约 5 星期"
+      },
+      "raw_allwaterflow": {
+        "name": "累计水流量"
+      },
+      "raw_babytemp": {
+        "name": "宝宝浴温度"
+      },
+      "raw_bathmode": {
+        "name": "洗浴模式"
+      },
+      "raw_bathswitch": {
+        "name": "洗浴开关"
+      },
+      "raw_bathwater1": {
+        "name": "洗浴水量 1"
+      },
+      "raw_bathwater2": {
+        "name": "洗浴水量 2"
+      },
+      "raw_ch4": {
+        "name": "甲烷浓度"
+      },
+      "raw_cload": {
+        "name": "当前负载"
+      },
+      "raw_co": {
+        "name": "一氧化碳浓度"
+      },
+      "raw_coldtemp": {
+        "name": "冷水温度"
+      },
+      "raw_countdown": {
+        "name": "倒计时"
+      },
+      "raw_ctrlnum": {
+        "name": "控制计数"
+      },
+      "raw_cycleswitch": {
+        "name": "循环开关"
+      },
+      "raw_devconfig": {
+        "name": "设备配置"
+      },
+      "raw_devfh": {
+        "name": "工厂标定 FH"
+      },
+      "raw_devfl": {
+        "name": "工厂标定 FL"
+      },
+      "raw_devhh": {
+        "name": "工厂标定 HH"
+      },
+      "raw_devhl": {
+        "name": "工厂标定 HL"
+      },
+      "raw_devlpm": {
+        "name": "工厂标定 LPM"
+      },
+      "raw_devph": {
+        "name": "工厂标定 PH"
+      },
+      "raw_devpl": {
+        "name": "工厂标定 PL"
+      },
+      "raw_devstate": {
+        "name": "设备状态"
+      },
+      "raw_devstate2": {
+        "name": "设备状态 2"
+      },
+      "raw_envtemp": {
+        "name": "环境温度"
+      },
+      "raw_fancurrent": {
+        "name": "风机电流"
+      },
+      "raw_fanspeed": {
+        "name": "风机转速"
+      },
+      "raw_firegear": {
+        "name": "火力档位"
+      },
+      "raw_fwver": {
+        "name": "固件版本"
+      },
+      "raw_gassource": {
+        "name": "气源类型"
+      },
+      "raw_hwstate": {
+        "name": "硬件状态"
+      },
+      "raw_hwver": {
+        "name": "硬件版本"
+      },
+      "raw_keeptime": {
+        "name": "保温时长"
+      },
+      "raw_loadlimit": {
+        "name": "负载上限"
+      },
+      "raw_mantemp": {
+        "name": "男士浴温度"
+      },
+      "raw_nortemp": {
+        "name": "标准浴温度"
+      },
+      "raw_oldmantemp": {
+        "name": "老人浴温度"
+      },
+      "raw_order1": {
+        "name": "预约 1"
+      },
+      "raw_order2": {
+        "name": "预约 2"
+      },
+      "raw_order3": {
+        "name": "预约 3"
+      },
+      "raw_order4": {
+        "name": "预约 4"
+      },
+      "raw_order5": {
+        "name": "预约 5"
+      },
+      "raw_orderswitch": {
+        "name": "预约开关"
+      },
+      "raw_pwmmax": {
+        "name": "PWM 上限"
+      },
+      "raw_remainwater": {
+        "name": "剩余注水量"
+      },
+      "raw_runstate": {
+        "name": "运行状态"
+      },
+      "raw_sncode": {
+        "name": "序列号"
+      },
+      "raw_softtemp": {
+        "name": "AI智洗温度"
+      },
+      "raw_systick": {
+        "name": "系统滴答"
+      },
+      "raw_temphyster": {
+        "name": "恒温回差"
+      },
+      "raw_tempmode": {
+        "name": "温度模式"
+      },
+      "raw_totalwater": {
+        "name": "累计用水量"
+      },
+      "raw_vgasz": {
+        "name": "零点校准 vGasZ"
+      },
+      "raw_volgas": {
+        "name": "累计用气量"
+      },
+      "raw_voltage": {
+        "name": "电压"
+      },
+      "raw_volwater": {
+        "name": "累计用水量"
+      },
+      "raw_vwaterz": {
+        "name": "零点校准 vWaterZ"
+      },
+      "raw_vwaterzt": {
+        "name": "零点校准 vWaterZT"
+      },
+      "raw_warnstate": {
+        "name": "告警状态"
+      },
+      "raw_womentemp": {
+        "name": "美肤浴温度"
+      },
+      "raw_wwaterz": {
+        "name": "零点校准 wWaterz"
+      }
     }
   }
 }

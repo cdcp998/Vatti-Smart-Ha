@@ -24,9 +24,11 @@ from .const import DOMAIN
 from .coordinator import EnergyStats, VattiDataCoordinator
 from .device import (
     ENERGY_KINDS,
-    HIDDEN_IDENTIFIERS,
     ProductSpec,
     SensorSpec,
+    is_hidden_identifier,
+    raw_field_key,
+    raw_field_label,
     reserved_identifiers,
 )
 from .entity import VattiEntity
@@ -116,9 +118,10 @@ def _dynamic_specs(
 ) -> list[SensorSpec]:
     """收集设备上报但规格未定义的数值属性。
 
-    清单内（HIDDEN_IDENTIFIERS）字段生成默认禁用的实体，注册表可见、
-    排查时可手动启用；其余未标定数值字段保持原始值显示，名称加
-    "未标定"前缀以示区分。
+    清单内（HIDDEN_IDENTIFIERS，大小写/分隔符不敏感匹配）字段生成
+    默认禁用的实体，注册表可见、排查时可手动启用；其余未标定数值
+    字段保持原样显示，名称加"未标定"前缀以示区分。有标定名称的
+    字段显示中文名并挂翻译键（translations 里 entity.sensor.raw_*）。
     """
     state = coordinator.runtime.states.get(device.device_id)
     if state is None:
@@ -132,13 +135,16 @@ def _dynamic_specs(
             float(value)
         except ValueError:
             continue
-        disabled = identifier in HIDDEN_IDENTIFIERS
+        disabled = is_hidden_identifier(identifier)
+        label = raw_field_label(identifier)
+        name = label[0] if label is not None else f"未标定 {identifier}"
         specs.append(
             SensorSpec(
                 identifier,
-                identifier if disabled else f"未标定 {identifier}",
+                name,
                 diagnostic=True,
                 default_disabled=disabled,
+                key=raw_field_key(identifier) if label is not None else None,
             )
         )
     return specs

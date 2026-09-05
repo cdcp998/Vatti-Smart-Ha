@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 
 from homeassistant.const import UnitOfTemperature
@@ -125,6 +126,7 @@ HIDDEN_IDENTIFIERS: frozenset[str] = frozenset(
         "sysTick",
         "fw_ver",
         "snCode",
+        "sncode",
         "ctrl_num",
         # 预约
         "order_switch",
@@ -152,19 +154,25 @@ HIDDEN_IDENTIFIERS: frozenset[str] = frozenset(
         "voltage",
         "boost_v",
         "wpv",
+        "WpV",
         # 循环与计时
         "cycleSwitch",
+        "cycleswitch",
         "countdown",
         "cclHTim1",
         "cclHTim2",
         "cclHTim3",
         # 安全探测
         "ch4",
+        "CH4",
         "co",
+        "CO",
         # 设备直报累计：与 App 实际口径不符（total_water 滞后、vol_gas
         # 恒 0、fEnergy 语义未明），年度数据以 ecm 云端统计为准
         "all_water_flow",
+        "allwater_flow",
         "vol_water",
+        "volwater",
         "total_water",
         "vol_gas",
         "fEnergy",
@@ -184,22 +192,191 @@ HIDDEN_IDENTIFIERS: frozenset[str] = frozenset(
         "vGasZ",
         "vWaterZ",
         "vWaterZT",
+        "wWaterz",
         # 控制参数上限
         "pwm_max",
+        "pwm.max",
         "load_limit",
         # 内部计时/遥控/未确认
         "remote_c",
         "reTime",
         "sClrTime",
+        "sclrTime",
         "softRTim_H",
         "softRTim_M",
+        "SoftRTimLH",
         "sv",
         "htb",
         "CTO1",
         "CTO2",
         "t_s_gas",
+        "ts_gas",
     }
 )
+
+# 标识符规范化：小写 + 去掉分隔符（./_/-）。固件侧字段拼写存在大小写
+# 与分隔符漂移（pwm.max / pwm_max、sClrTime / sclrTime、volwater /
+# vol_water），统一形态后再比对，避免隐藏清单漏网。
+_IDENT_NORMALIZE_RE = re.compile(r"[._\-]")
+
+
+def normalize_identifier(identifier: str) -> str:
+    """物模型标识符的比对形态：小写、去分隔符。"""
+    return _IDENT_NORMALIZE_RE.sub("", identifier.lower())
+
+
+_NORMALIZED_HIDDEN = frozenset(
+    normalize_identifier(name) for name in HIDDEN_IDENTIFIERS
+)
+
+
+def is_hidden_identifier(identifier: str) -> bool:
+    """判断字段是否在隐藏清单内（大小写/分隔符不敏感）。"""
+    return normalize_identifier(identifier) in _NORMALIZED_HIDDEN
+
+
+# ---------------------------------------------------------------------------
+# 诊断实体（动态发现的物模型字段）显示名映射，值 = (中文, 英文)。
+# 键收录全部已知拼写（真机列表 + 文档拼写），匹配按规范化键进行。
+# 语义分级：
+#   已验证 —— 热更包协议文档字段表、App 文案或字段名自明；
+#   未标定 —— 现有资料无法确认语义，保持"未标定"前缀，待验证后更新。
+# 显示名经 raw_field_key() 挂到 translations 的 entity.sensor.raw_<norm>.name；
+# 本表中文仅作 HA 翻译缺失时的回退显示，同步性由 tests/test_translations 保证。
+RAW_FIELD_LABELS: dict[str, tuple[str, str]] = {
+    # 预约/定时（order_update 同族；_w 后缀按星期位掩码理解）
+    "order_switch": ("预约开关", "Reservation switch"),
+    "order1": ("预约 1", "Reservation 1"),
+    "order2": ("预约 2", "Reservation 2"),
+    "order3": ("预约 3", "Reservation 3"),
+    "order4": ("预约 4", "Reservation 4"),
+    "order5": ("预约 5", "Reservation 5"),
+    "1order_w": ("预约 1 星期", "Reservation 1 weekdays"),
+    "2order_w": ("预约 2 星期", "Reservation 2 weekdays"),
+    "3order_w": ("预约 3 星期", "Reservation 3 weekdays"),
+    "4order_w": ("预约 4 星期", "Reservation 4 weekdays"),
+    "5order_w": ("预约 5 星期", "Reservation 5 weekdays"),
+    # 洗浴
+    "bath_switch": ("洗浴开关", "Bath switch"),
+    "bath_water_1": ("洗浴水量 1", "Bath water volume 1"),
+    "bath_water_2": ("洗浴水量 2", "Bath water volume 2"),
+    "bathMode": ("洗浴模式", "Bath mode"),
+    "remain_water": ("剩余注水量", "Remaining water"),
+    # 各洗浴模式目标温度
+    "norTemp": ("标准浴温度", "Standard bath temp"),
+    "babyTemp": ("宝宝浴温度", "Baby bath temp"),
+    "womenTemp": ("美肤浴温度", "Beauty bath temp"),
+    "manTemp": ("男士浴温度", "Men bath temp"),
+    "oldManTemp": ("老人浴温度", "Elder bath temp"),
+    # AI智洗：热更包中选中 AI智洗后 heater_temp 取值来自 softTemp
+    "softTemp": ("AI智洗温度", "AI wash temp"),
+    # 恒温/保温（协议文档：循环恒温回差 + 保温时长）
+    "temp_hyster": ("恒温回差", "Constant-temp hysteresis"),
+    "keep_time": ("保温时长", "Keep-warm duration"),
+    "tempMode": ("温度模式", "Temp mode"),
+    # 燃烧/负载/风机
+    "fire_gear": ("火力档位", "Burner level"),
+    "c_load": ("当前负载", "Current load"),
+    "load_limit": ("负载上限", "Load limit"),
+    "pwm.max": ("PWM 上限", "PWM max"),
+    "pwm_max": ("PWM 上限", "PWM max"),
+    "fan_speed": ("风机转速", "Fan speed"),
+    "fan_current": ("风机电流", "Fan current"),
+    "voltage": ("电压", "Voltage"),
+    "boost_v": ("未标定 boost_v", "Uncalibrated boost_v"),
+    "wpv": ("未标定 wpv", "Uncalibrated wpv"),
+    "WpV": ("未标定 wpv", "Uncalibrated wpv"),
+    "gas_source": ("气源类型", "Gas source type"),
+    # 循环与计时
+    "cycleSwitch": ("循环开关", "Cycle switch"),
+    "cycleswitch": ("循环开关", "Cycle switch"),
+    "countdown": ("倒计时", "Countdown"),
+    "cclHTim1": ("未标定 cclHTim1", "Uncalibrated cclHTim1"),
+    "cclHTim2": ("未标定 cclHTim2", "Uncalibrated cclHTim2"),
+    "cclHTim3": ("未标定 cclHTim3", "Uncalibrated cclHTim3"),
+    # 运行状态
+    "run_state": ("运行状态", "Run state"),
+    "dev_state": ("设备状态", "Device state"),
+    "dev_state2": ("设备状态 2", "Device state 2"),
+    "dev_config": ("设备配置", "Device config"),
+    "warn_state": ("告警状态", "Warning state"),
+    # 安全探测
+    "ch4": ("甲烷浓度", "Methane concentration"),
+    "CH4": ("甲烷浓度", "Methane concentration"),
+    "co": ("一氧化碳浓度", "CO concentration"),
+    "CO": ("一氧化碳浓度", "CO concentration"),
+    # 设备直报累计（口径与 App 不符，仅供对照）
+    "all_water_flow": ("累计水流量", "Total water flow"),
+    "allwater_flow": ("累计水流量", "Total water flow"),
+    "total_water": ("累计用水量", "Total water used"),
+    "vol_water": ("累计用水量", "Total water used"),
+    "volwater": ("累计用水量", "Total water used"),
+    "vol_gas": ("累计用气量", "Total gas used"),
+    "fEnergy": ("未标定 fEnergy", "Uncalibrated fEnergy"),
+    # 温度（名称经文档验证，数值口径存疑）
+    "cold_temp": ("冷水温度", "Cold water temp"),
+    "env_temp": ("环境温度", "Ambient temp"),
+    # 硬件与版本
+    "hw_ver": ("硬件版本", "Hardware version"),
+    "hw_state": ("硬件状态", "Hardware state"),
+    "fw_ver": ("固件版本", "Firmware version"),
+    "sncode": ("序列号", "Serial number"),
+    "snCode": ("序列号", "Serial number"),
+    "sysTick": ("系统滴答", "System tick"),
+    "ctrl_num": ("控制计数", "Control count"),
+    # 工厂标定（协议文档：工厂标定参数）
+    "dev_fh": ("工厂标定 FH", "Factory calib FH"),
+    "dev_fl": ("工厂标定 FL", "Factory calib FL"),
+    "dev_HH": ("工厂标定 HH", "Factory calib HH"),
+    "dev_HL": ("工厂标定 HL", "Factory calib HL"),
+    "dev_ph": ("工厂标定 PH", "Factory calib PH"),
+    "dev_pl": ("工厂标定 PL", "Factory calib PL"),
+    "dev_lpm": ("工厂标定 LPM", "Factory calib LPM"),
+    # 流量零点校准（协议文档：流量零点校准）
+    "vGasZ": ("零点校准 vGasZ", "Zero calib vGasZ"),
+    "vWaterZ": ("零点校准 vWaterZ", "Zero calib vWaterZ"),
+    "vWaterZT": ("零点校准 vWaterZT", "Zero calib vWaterZT"),
+    "wWaterz": ("零点校准 wWaterz", "Zero calib wWaterz"),
+    # 内部计时/遥控/未确认（协议文档：内部/未确认，语义留待验证）。
+    # 未标定变体的显示名统一用小写拼写，避免拼写漂移导致标签冲突。
+    "remote_c": ("未标定 remote_c", "Uncalibrated remote_c"),
+    "reTime": ("未标定 retime", "Uncalibrated retime"),
+    "sClrTime": ("未标定 sclrtime", "Uncalibrated sclrtime"),
+    "sclrTime": ("未标定 sclrtime", "Uncalibrated sclrtime"),
+    "softRTim_H": ("未标定 softrtimh", "Uncalibrated softrtimh"),
+    "softRTim_M": ("未标定 softrtimm", "Uncalibrated softrtimm"),
+    "SoftRTimLH": ("未标定 softrtimh", "Uncalibrated softrtimh"),
+    "sv": ("未标定 sv", "Uncalibrated sv"),
+    "htb": ("未标定 htb", "Uncalibrated htb"),
+    "CTO1": ("未标定 cto1", "Uncalibrated cto1"),
+    "CTO2": ("未标定 cto2", "Uncalibrated cto2"),
+    "t_s_gas": ("未标定 tsgas", "Uncalibrated tsgas"),
+    "ts_gas": ("未标定 tsgas", "Uncalibrated tsgas"),
+    # 云端标记位（语义未确认）
+    "ygwFlag": ("未标定 ygwflag", "Uncalibrated ygwflag"),
+}
+
+RAW_FIELD_LABELS_NORM: dict[str, tuple[str, str]] = {
+    normalize_identifier(identifier): label
+    for identifier, label in RAW_FIELD_LABELS.items()
+}
+
+
+def raw_field_label(identifier: str) -> tuple[str, str] | None:
+    """物模型字段的中英文显示名；未收录返回 None。"""
+    return RAW_FIELD_LABELS_NORM.get(normalize_identifier(identifier))
+
+
+def raw_field_key(identifier: str) -> str | None:
+    """诊断实体的翻译键（translations entity.sensor.<key>.name）。
+
+    仅对已标定语义的字段返回键（显示名不含"未标定"前缀）；语义未
+    确认的字段返回 None，避免翻译固化错误标注。
+    """
+    label = raw_field_label(identifier)
+    if label is None or label[0].startswith("未标定"):
+        return None
+    return f"raw_{normalize_identifier(identifier)}"
 
 # GH 前缀燃气热水器 func_switch 功能位（位号语义经 App 实测核对）：
 # 智慧云感温=bit0（实测开关时 func_switch 0->1，历史值 33=云感温+瀑布浴
