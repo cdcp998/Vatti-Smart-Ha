@@ -164,21 +164,47 @@ class TestCaptchaPage:
         urls = format_urls(['http://x:8123/a?b=1&c="2"'])
         assert '<a href="http://x:8123/a?b=1&amp;c=&quot;2&quot;" target="_blank">' in urls
 
-    def test_translations_links_open_new_window(self):
-        """翻译里的 <a> 链接必须带 target="_blank"；仍禁止 <img> 等标签。"""
+    def test_format_url_link(self):
+        """主链接占位符：带 target=_blank 的锚点，HTML 经转义。"""
+        from custom_components.vatti_smart_ha.config_flow import format_url_link
+
+        url = "http://x:8123/api/vatti_captcha/"
+        assert format_url_link(url) == f'<a href="{url}" target="_blank">{url}</a>'
+        escaped = format_url_link('http://x:8123/a?b=1&c="2"')
+        assert "&amp;" in escaped and "&quot;" in escaped
+
+    def test_translations_have_no_html(self):
+        """翻译模板必须是 ICU 纯文本：不允许任何 < 标签。
+
+        配置流描述经 HA 的 ICU MessageFormat 解析，ICU 标签不支持属
+        性，模板里出现 <a href=...> 会抛 INVALID_TAG，整个描述退化为
+        "Translation error: INVALID_TAG"。HTML 只能经占位符传入。
+        注意 HA 翻译的步骤键是单数 "step"；遍历必须取对键，否则
+        测试空转（本测试的前身就是这样漏掉了 INVALID_TAG 回归）。
+        """
         import json
 
         translations_dir = Path(__file__).resolve().parent.parent / "custom_components" / "vatti_smart_ha" / "translations"
         for path in translations_dir.glob("*.json"):
             strings = json.loads(path.read_text(encoding="utf-8"))
-            for step in strings.get("config", {}).get("steps", {}).values():
+            config = strings.get("config", {})
+            assert "step" in config, f"{path.name} 缺 config.step 段"
+            for step in config.get("step", {}).values():
                 for key, value in step.items():
                     if isinstance(value, str):
-                        if "<a " in value:
-                            assert 'target="_blank"' in value, (
-                                f"{path.name} {key} 的链接缺 target=_blank"
-                            )
-                        assert "<img" not in value, f"{path.name} {key} 含 img 标签"
+                        assert "<" not in value, (
+                            f"{path.name} {key} 含 HTML/标签字符，会触发 ICU INVALID_TAG"
+                        )
+
+    def test_translations_main_link_uses_placeholder(self):
+        """滑块步骤主链接必须经 url_link 占位符注入。"""
+        import json
+
+        translations_dir = Path(__file__).resolve().parent.parent / "custom_components" / "vatti_smart_ha" / "translations"
+        for path in translations_dir.glob("*.json"):
+            strings = json.loads(path.read_text(encoding="utf-8"))
+            description = strings["config"]["step"]["captcha"]["description"]
+            assert "{url_link}" in description, f"{path.name} 缺 url_link 占位符"
 
     def test_no_deprecated_async_add_job(self):
         """async_add_job 已弃用，必须使用 async_create_task。"""

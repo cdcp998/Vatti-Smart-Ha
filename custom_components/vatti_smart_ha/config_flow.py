@@ -121,6 +121,18 @@ def format_urls(urls: list[str]) -> str:
     )
 
 
+def format_url_link(url: str) -> str:
+    """主链接：新标签页打开的锚点，锚文本为地址本身（语言无关）。
+
+    注意：HTML 必须经占位符传入描述，翻译模板（translations 的
+    description）里绝不能出现 <a ...> 等带属性的 HTML 标签——配置流
+    描述经 HA 的 ICU MessageFormat 解析，ICU 标签不支持属性，会直接
+    抛 INVALID_TAG，整个描述退化为 "Translation error: INVALID_TAG"。
+    """
+    safe = html.escape(url, quote=True)
+    return f'<a href="{safe}" target="_blank">{safe}</a>'
+
+
 class VattiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """华帝智慧家配置流程。"""
 
@@ -199,6 +211,9 @@ class VattiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             "phone": _mask_phone(self._phone or ""),
             "urls": format_urls(self._captcha_server.urls),
             "url_plain": self._captcha_server.urls[0],
+            # 主链接锚点：HTML 经占位符进描述，翻译模板保持纯文本
+            # （ICU 模板含 <a href=...> 会抛 INVALID_TAG，见 format_url_link）
+            "url_link": format_url_link(self._captcha_server.urls[0]),
         }
         if user_input is not None:
             try:

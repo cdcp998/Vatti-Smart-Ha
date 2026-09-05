@@ -10,7 +10,7 @@
       },
       "captcha": {
         "title": "Captcha",
-        "description": "**<a href=\"{url_plain}\" target=\"_blank\">Open the slider captcha page</a>**\n\nFallback addresses (equivalent, each opens in a new tab):\n\n{urls}\n\nAfter solving the slider the ticket is sent back automatically; return to this page and simply submit. If the handover fails, use \"Retry\" on the page; if it still fails, copy the ticket JSON into the field below. A ticket is single-use; request a new one if sending fails.",
+        "description": "**{url_link}** (opens in a new tab; return here and submit after solving)\n\nFallback addresses (equivalent):\n\n{urls}\n\nAfter solving the slider the ticket is sent back automatically; return to this page and simply submit. If the handover fails, use \"Retry\" on the page; if it still fails, copy the ticket JSON into the field below. A ticket is single-use; request a new one if sending fails.",
         "data": {
           "ticket_json": "Captcha ticket (JSON; can be left empty when the automatic handover succeeded)"
         }
@@ -44,6 +44,7 @@
     },
     "abort": {
       "already_configured": "This phone number is already configured",
+      "already_in_progress": "An unfinished add/reauth flow already exists for this account (the previous slider or SMS window was not completed). Continue or cancel the running flow under Settings > Devices & Services; if you cannot find it, restart Home Assistant and add again.",
       "reauth_successful": "Re-authentication successful",
       "reauth_failed": "Cannot determine the entry to re-authenticate",
       "unique_id_mismatch": "Account does not match the entry being re-authenticated"
