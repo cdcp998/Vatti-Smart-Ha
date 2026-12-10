@@ -103,6 +103,7 @@ TOKEN_AUTH_KEYWORDS: Final[tuple[str, ...]] = (
 PLATFORMS: Final[list[Platform]] = [
     Platform.WATER_HEATER,
     Platform.FAN,
+    Platform.LIGHT,
     Platform.SWITCH,
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
