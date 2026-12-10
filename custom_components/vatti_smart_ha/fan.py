@@ -1,7 +1,8 @@
 """油烟机实体：fan 平台。
 
-烟机字段（wind/powerStat）取值域未实测，先按 0 关 / 1 低 / 2 中 / 3 高处理；
-与真机行为不符时，调整 device.py 中 _SPEC_HOOD 的 wind_presets。
+烟机字段以 App 插件（i11S55 系列）为准：档位 wGear（1/2/3 低中高，
+254 爆炒，255 智感恒吸，10 换气）；开机 powerStat=1 且 devStat=2，
+关机 powerStat=0、devStat=0、wGear=0，均带 delayCloseMin=0。
 """
 
 from __future__ import annotations
@@ -49,7 +50,11 @@ class VattiHoodFan(VattiEntity, FanEntity):
     def __init__(self, coordinator, device: VattiDevice, spec: ProductSpec) -> None:
         super().__init__(coordinator, device, spec)
         self._attr_unique_id = self.scoped_unique_id(f"{device.device_id}_fan")
-        self._attr_supported_features = FanEntityFeature.PRESET_MODE
+        self._attr_supported_features = (
+            FanEntityFeature.PRESET_MODE
+            | FanEntityFeature.TURN_ON
+            | FanEntityFeature.TURN_OFF
+        )
         self._attr_preset_modes = [label for _v, label in spec.wind_presets] or None
 
     def _wind_value(self) -> str | None:
@@ -63,9 +68,8 @@ class VattiHoodFan(VattiEntity, FanEntity):
         state = self.state_obj
         if state is None:
             return False
-        power = state.get_int(self.spec.power_field)
-        if power is not None:
-            return power == 1
+        # App 实测：关风量只把 wGear 归 0（devStat 回到 1 待机），
+        # powerStat 仍为 1。所以是否出风以档位为准。
         wind = self._wind_value()
         return wind not in (None, "", "0")
 
@@ -93,8 +97,18 @@ class VattiHoodFan(VattiEntity, FanEntity):
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         for value, label in self.spec.wind_presets:
             if label == preset_mode:
+                # 整机在待机/关机时，光发档位帧设备不会启动，
+                # 需要先按一次电源帧（devStat=1）再选档。
+                if not self.is_on:
+                    await self.async_send(
+                        {self.spec.power_field: "1", "devStat": "1"}
+                    )
                 await self.async_send(
-                    {self.spec.wind_field: value, self.spec.power_field: "1"}
+                    {
+                        self.spec.wind_field: value,
+                        "devStat": "2",
+                        "delayCloseMin": "0",
+                    }
                 )
                 return
         _LOGGER.warning("未知风档: %s", preset_mode)
@@ -109,7 +123,7 @@ class VattiHoodFan(VattiEntity, FanEntity):
         )
         value, _label = presets[index]
         await self.async_send(
-            {self.spec.wind_field: value, self.spec.power_field: "1"}
+            {self.spec.wind_field: value, "devStat": "2", "delayCloseMin": "0"}
         )
 
     async def async_turn_on(
@@ -124,7 +138,30 @@ class VattiHoodFan(VattiEntity, FanEntity):
         if percentage is not None:
             await self.async_set_percentage(percentage)
             return
-        await self.async_send({self.spec.power_field: "1"})
+        # App 实测：电源键发 {powerStat:1, devStat:1}（待机开机），
+        # 档位键发 {wGear:N, delayCloseMin:0, devStat:2}（运行）。
+        await self.async_send({self.spec.power_field: "1", "devStat": "1"})
+        gear = self._wind_value()
+        if gear in (None, "", "0"):
+            presets = self.spec.wind_presets
+            gear = presets[1][0] if len(presets) > 1 else (
+                presets[0][0] if presets else None
+            )
+        if gear:
+            await self.async_send(
+                {
+                    self.spec.wind_field: gear,
+                    "devStat": "2",
+                    "delayCloseMin": "0",
+                }
+            )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.async_send({self.spec.wind_field: "0", self.spec.power_field: "0"})
+        # App 的「关」就是下发 wGear=0（device 自行回到 devStat=1 待机）
+        await self.async_send(
+            {
+                self.spec.wind_field: "0",
+                "devStat": "2",
+                "delayCloseMin": "0",
+            }
+        )

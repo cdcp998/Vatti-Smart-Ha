@@ -417,6 +417,15 @@ GAS_HEATER_ZLS_BITS = (
 
 # 油烟机风档；档位取值未实测，先按 1/2/3 处理
 WIND_PRESETS = (("1", "低风"), ("2", "中风"), ("3", "高风"))
+# 油烟机专属（2026-12-10 App 实测 + 抓包标定）：
+# 关=wGear 0（设备回 devStat 1 待机），1/2/3 档，254 爆炒，255 智感恒吸。
+HOOD_WIND_PRESETS = (
+    ("1", "低风"),
+    ("2", "中风"),
+    ("3", "高风"),
+    ("254", "爆炒"),
+    ("255", "智感恒吸"),
+)
 
 # 已标定、可安全读改写的功能位（位号 -> 名称），功能位开关的暴露白名单。
 # AI智洗/智慧云感温由模式选择器（water_heater）切换，不在此暴露。
@@ -479,8 +488,8 @@ _SPEC_GAS_STOVE = ProductSpec(
 _SPEC_HOOD = ProductSpec(
     kind=KIND_HOOD,
     kind_name="油烟机",
-    wind_field="wind",
-    wind_presets=WIND_PRESETS,
+    wind_field="wGear",
+    wind_presets=HOOD_WIND_PRESETS,
     has_light=True,
 )
 _SPEC_INTEGRATED_STOVE = ProductSpec(
@@ -531,7 +540,17 @@ def reserved_identifiers(spec: ProductSpec) -> set[str]:
 
 
 def spec_for_device(device: VattiDevice) -> ProductSpec:
-    """按 productId 前缀匹配，其次按品类名关键词匹配，兜底为 generic。"""
+    """按设备名 -> productId 前缀 -> 品类名顺序匹配，兜底为 generic。
+
+    设备名优先：部分机型（如 CXW-200-i11S55，productId=RH000035）
+    productId 前缀会误命中"集成灶"，但品类名/名称字段为空，只能靠名称区分。
+    """
+    name = (device.name or "").strip()
+    if "油烟" in name or "烟机" in name:
+        return _SPEC_HOOD
+    if "集成灶" in name:
+        return _SPEC_INTEGRATED_STOVE
+
     pid = (device.product_id or "").upper()
     if pid.startswith("GHWH"):
         return _SPEC_WALL_BOILER

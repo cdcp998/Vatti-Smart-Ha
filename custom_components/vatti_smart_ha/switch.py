@@ -125,13 +125,26 @@ class VattiPowerSwitch(VattiEntity, SwitchEntity):
         state = self.state_obj
         if state is None:
             return False
-        return state.get_int(self.spec.power_field) == 1
+        if state.get_int(self.spec.power_field) == 1:
+            return True
+        return state.get_int("devStat") in (1, 2, 3, 4)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.async_send({self.spec.power_field: "1"})
+        await self.async_send(
+            {
+                self.spec.power_field: "1",
+                "devStat": "1",
+            }
+        )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.async_send({self.spec.power_field: "0"})
+        await self.async_send(
+            {
+                self.spec.power_field: "0",
+                "devStat": "0",
+                "delayCloseMin": "0",
+            }
+        )
 
 
 class VattiBitSwitch(VattiEntity, SwitchEntity):
