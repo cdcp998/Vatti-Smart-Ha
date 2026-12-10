@@ -540,7 +540,17 @@ def reserved_identifiers(spec: ProductSpec) -> set[str]:
 
 
 def spec_for_device(device: VattiDevice) -> ProductSpec:
-    """按 productId 前缀匹配，其次按品类名关键词匹配，兜底为 generic。"""
+    """按设备名 -> productId 前缀 -> 品类名顺序匹配，兜底为 generic。
+
+    设备名优先：部分机型（如 CXW-200-i11S55，productId=RH000035）
+    productId 前缀会误命中"集成灶"，但品类名/名称字段为空，只能靠名称区分。
+    """
+    name = (device.name or "").strip()
+    if "油烟" in name or "烟机" in name:
+        return _SPEC_HOOD
+    if "集成灶" in name:
+        return _SPEC_INTEGRATED_STOVE
+
     pid = (device.product_id or "").upper()
     if pid.startswith("GHWH"):
         return _SPEC_WALL_BOILER
@@ -554,20 +564,6 @@ def spec_for_device(device: VattiDevice) -> ProductSpec:
         return _SPEC_INTEGRATED_STOVE
     if pid.startswith("ESBM"):
         return _SPEC_GAS_STOVE
-
-    name = device.name or ""
-    if "集成灶" in name:
-        return _SPEC_INTEGRATED_STOVE
-    if "油烟" in name or "烟机" in name:
-        return _SPEC_HOOD
-    if "壁挂" in name:
-        return _SPEC_WALL_BOILER
-    if "燃气灶" in name or "灶具" in name:
-        return _SPEC_GAS_STOVE
-    if "电热" in name:
-        return _SPEC_ELECTRIC_HEATER
-    if "热水器" in name:
-        return _SPEC_GAS_HEATER
 
     category = device.category_name or ""
     if "集成灶" in category:

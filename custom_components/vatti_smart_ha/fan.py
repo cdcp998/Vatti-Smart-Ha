@@ -1,8 +1,8 @@
 """油烟机实体：fan 平台。
 
 烟机字段以 App 插件（i11S55 系列）为准：档位 wGear（1/2/3 低中高，
-254 爆炒，255 智感恒吸，10 换气）；开机 powerStat=1+devStat=1，
-选档 wGear+N+devStat=2，关风量 wGear=0（设备自行回到 devStat=1 待机）。
+254 爆炒，255 智感恒吸，10 换气）；开机 powerStat=1 且 devStat=2，
+关机 powerStat=0、devStat=0、wGear=0，均带 delayCloseMin=0。
 """
 
 from __future__ import annotations
@@ -97,6 +97,12 @@ class VattiHoodFan(VattiEntity, FanEntity):
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         for value, label in self.spec.wind_presets:
             if label == preset_mode:
+                # 整机在待机/关机时，光发档位帧设备不会启动，
+                # 需要先按一次电源帧（devStat=1）再选档。
+                if not self.is_on:
+                    await self.async_send(
+                        {self.spec.power_field: "1", "devStat": "1"}
+                    )
                 await self.async_send(
                     {
                         self.spec.wind_field: value,
